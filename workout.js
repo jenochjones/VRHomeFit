@@ -307,6 +307,11 @@ function playWhoosh() {
   if (!audioCtx || !noiseBuf) return;
   playNoise({ time: audioCtx.currentTime, dur: 0.12, vol: 0.18, filterType: 'bandpass', freq: 1200 });
 }
+// Count-in tick (SFX only — the music is real). Accent on beat 1.
+function playTick(time, accent = false) {
+  if (!audioCtx) return;
+  playTone({ freq: accent ? 880 : 660, time, dur: 0.08, type: 'sine', vol: 0.25 });
+}
 
 // ---------------- Chart generator ----------------
 // Builds the full punch chart BEFORE the song starts, FROM the detected
@@ -1217,6 +1222,16 @@ function animate() {
     updateControllerVelocity(dt);
     if (state.mode === 'playing') {
       checkControllerHits();
+      updateEvents(now, dt);
+      updateHud();
+    }
+    // During the count-in, targets for the first beats are already flying
+    // in (they spawn ~travel seconds before their hit time), so run the
+    // event updater then too — otherwise the first targets would pop in
+    // right on top of the player when the music starts. No hits are
+    // checked in count-in, and no event can be missed yet (all hit times
+    // are at or after startTime).
+    if (state.mode === 'countin') {
       updateEvents(now, dt);
       updateHud();
     }
