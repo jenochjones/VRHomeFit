@@ -68,7 +68,14 @@
       <button id="int-high" class="seg active">High Cardio</button>
     </div>
 
+    <div class="library-tools">
+      <input id="song-search" type="search" placeholder="Search songs, composers, tags…" aria-label="Search songs" autocomplete="off">
+      <div id="tag-chips" class="chips"></div>
+      <div id="song-count" class="muted small"></div>
+    </div>
+
     <div id="song-cards" class="songs"><!-- filled by workout.js --></div>
+    <div id="song-empty" class="muted hidden">No songs match — try a different search or tag.</div>
 
     <div class="howto">
       <div><b>🥊 Punch the orbs</b><span>Blue = left hand, red = right hand. Punch through the orb right as it reaches you. Arrows show the punch: straight jab, side hook, or uppercut from below.</span></div>
@@ -119,6 +126,6 @@
     </div>
   </div>
 </div>
-<script type="module" src="workout.js?v=real2"></script>
+<script type="module" src="workout.js?v=notation1"></script>
 </body>
 </html>

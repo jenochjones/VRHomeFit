@@ -1,0 +1,557 @@
+# Pulse chart — Symphony No. 5 — 1st Movement
+# Sheet-music-style target notation for Pulse VR Boxing Workout.
+# See README.md ("The .pulse notation format") and charts/README.md.
+# Time is bar.beat in 4/4: 12.3 = bar 12, beat 3. A trailing +
+# means the half-beat after that beat (midpoint to the next
+# detected beat). A line with no intensity word plays in both
+# intensities; a trailing `high` plays only on High Cardio,
+# a trailing `standard` only on Standard.
+title: Symphony No. 5 — 1st Movement
+composer: Ludwig van Beethoven
+performer: Skidmore College Orchestra via Musopen — public domain
+file: audio/beethoven5.mp3
+duration: 152.5
+bpm: 80.7
+theme: concert
+intensity: High
+swatch: linear-gradient(90deg,#1b2a6b,#7b5cff,#ffd166)
+seed: 1203
+tags: classical, dramatic, orchestral, concert, slower
+desc: Da-da-da-DAH, played by a real orchestra. The opening fermatas are in the music — punches land on the steady conducted pulse underneath. Fades out at 2:32, where the recording moves into a quiet, rubato passage.
+
+beats:
+0.882
+1.509
+2.229
+2.926
+3.622
+4.319
+5.039
+5.735
+6.432
+7.129
+7.825
+8.522
+9.334
+10.054
+10.774
+11.517
+12.260
+13.026
+13.793
+14.559
+15.302
+16.045
+16.765
+17.508
+18.297
+19.017
+19.807
+20.480
+21.153
+21.827
+22.500
+23.243
+23.986
+24.752
+25.519
+26.262
+27.005
+27.678
+28.375
+29.164
+29.931
+30.720
+31.509
+32.299
+33.088
+33.855
+34.644
+35.364
+36.153
+36.920
+37.686
+38.429
+39.195
+39.938
+40.681
+41.424
+42.167
+42.887
+43.654
+44.397
+45.140
+45.859
+46.626
+47.392
+48.135
+48.878
+49.621
+50.411
+51.107
+51.897
+52.686
+53.499
+54.288
+55.078
+55.867
+56.633
+57.400
+58.166
+58.909
+59.652
+60.395
+61.138
+61.881
+62.624
+63.367
+64.110
+64.877
+65.620
+66.339
+67.129
+67.895
+68.638
+69.381
+70.171
+70.983
+71.750
+72.539
+73.305
+74.048
+74.838
+75.604
+76.370
+77.090
+77.810
+78.530
+79.296
+80.062
+80.829
+81.572
+82.292
+83.035
+83.754
+84.497
+85.264
+86.007
+86.750
+87.493
+88.213
+88.956
+89.675
+90.419
+91.162
+91.858
+92.555
+93.275
+94.041
+94.784
+95.504
+96.223
+96.990
+97.872
+98.638
+99.428
+100.217
+101.007
+101.796
+102.586
+103.329
+104.095
+104.861
+105.628
+106.394
+107.183
+107.903
+108.623
+109.343
+110.039
+110.736
+111.479
+112.245
+112.965
+113.685
+114.405
+115.125
+115.914
+116.657
+117.400
+118.143
+118.909
+119.676
+120.465
+121.208
+122.067
+122.903
+123.739
+124.575
+125.318
+126.038
+126.758
+127.478
+128.197
+128.894
+129.544
+130.241
+130.984
+131.727
+132.493
+133.259
+134.026
+134.792
+135.558
+136.324
+137.067
+137.810
+138.553
+139.320
+140.040
+140.759
+141.502
+142.245
+142.988
+143.708
+144.428
+145.148
+145.914
+146.657
+147.377
+148.143
+148.886
+149.606
+150.349
+151.115
+
+chart:
+# bar 1
+1.1 R hook
+1.2 R uppercut
+1.3 L uppercut
+1.4 R uppercut
+# bar 2
+2.1 L jab
+2.3 R jab
+2.4 L jab high
+# bar 3
+3.2 R uppercut standard
+3.3 R hook high
+3.3 L hook standard
+3.4 R jab high
+3.4 L jab standard
+# bar 4
+4.1 DUCK
+4.3 R uppercut high
+4.3 L uppercut standard
+4.4 L jab high
+4.4 R jab standard
+# bar 5
+5.1 R jab high
+5.1 L jab standard
+5.2 L jab high
+5.2 R jab standard
+5.3 R jab high
+5.3 L jab standard
+5.4 R jab high
+# bar 6
+6.1 L hook high
+6.2 R hook high
+6.3 L uppercut high
+6.3 L jab standard
+# bar 7
+7.1 R jab high
+7.2 L jab high
+7.2 R jab standard
+7.3 R jab high
+7.3 R uppercut standard
+7.4 L uppercut high
+7.4 L jab standard
+# bar 9
+9.1 R uppercut high
+9.2 R jab
+9.3 L hook high
+9.3 L jab standard
+9.4 L hook high
+9.4 L jab standard
+# bar 10
+10.1 DUCK
+10.3 R jab high
+10.3 R uppercut standard
+10.4 L jab high
+# bar 11
+11.1 R jab high
+11.1 L jab standard
+11.2 L hook high
+11.3 L hook standard
+11.4 R jab high
+# bar 12
+12.1 L hook high
+12.2 R jab
+12.3 L jab
+12.4 R hook standard
+# bar 13
+13.1 L jab high
+13.1 L uppercut standard
+13.2 R hook high
+13.2 R jab standard
+13.3 L hook
+13.4 R jab high
+# bar 14
+14.1 L uppercut high
+14.1 R jab standard
+14.2 R jab high
+14.3 L jab high
+14.3 R jab standard
+14.4 R jab high
+14.4 L jab standard
+# bar 15
+15.1 L uppercut high
+15.1 R hook standard
+15.2 R hook standard
+15.3 R jab high
+15.4 L jab
+# bar 17
+17.1 L jab high
+17.3 R uppercut high
+17.3 R jab standard
+17.4 L jab
+# bar 18
+18.1 L jab high
+18.1 R jab standard
+18.2 L jab high
+18.2 L uppercut standard
+18.3 L jab high
+18.4 R jab standard
+# bar 19
+19.1 R hook high
+19.1 L jab standard
+19.2 R jab high
+19.2 L jab standard
+19.3 R uppercut high
+19.4 L jab high
+19.4 R uppercut standard
+# bar 20
+20.1 R hook high
+20.1 L jab standard
+20.2 L jab
+20.3 R hook high
+20.4 L hook high
+# bar 21
+21.1 R jab high
+21.2 R hook standard
+21.3 R jab high
+21.3 R uppercut standard
+21.4 L jab high
+21.4 L hook standard
+# bar 22
+22.1 DUCK
+22.2 R hook high
+22.3 L hook high
+22.3 R uppercut standard
+22.4 R jab high
+# bar 23
+23.2 R jab high
+23.2 L jab standard
+23.3 L jab high
+23.3 R jab standard
+23.4 L jab
+23.4 R jab high
+# bar 25
+25.1 L hook high
+25.2 R uppercut high
+25.2 R jab standard
+25.3 L jab high
+25.3 L uppercut standard
+25.4 L hook high
+25.4 L jab standard
+# bar 26
+26.1 STEP LEFT high
+26.1 STEP RIGHT standard
+26.2 L hook high
+26.3 R jab
+26.4 L jab
+# bar 27
+27.1 L jab high
+27.1 R jab high
+27.1 L hook standard
+27.2 L hook high
+27.2 L jab standard
+27.2 R jab standard
+27.3 R hook high
+27.3 L jab standard
+27.4 L jab high
+27.4 R jab
+# bar 28
+28.1 DUCK
+28.2 R jab high
+28.2 L jab standard
+28.3 L jab high
+28.3 R jab standard
+28.4 R jab high
+28.4 L hook standard
+# bar 29
+29.1 L jab high
+29.1 R jab standard
+29.2 R uppercut high
+29.2 L hook standard
+29.3 L hook high
+# bar 30
+30.1 R jab high
+30.1 R uppercut standard
+30.2 L jab high
+30.2 R jab high
+30.2 L hook standard
+30.3 R jab high
+30.3 R hook standard
+30.4 R hook high
+30.4 L hook standard
+# bar 31
+31.1 R jab high
+31.1 R hook standard
+31.2 L uppercut high
+31.3 L jab standard
+31.4 L jab high
+31.4 R jab
+# bar 33
+33.1 R jab high
+33.2 L hook high
+33.2 L jab standard
+33.3 R jab
+33.4 R jab high
+33.4 L jab standard
+# bar 34
+34.1 DUCK
+34.2 L jab high
+34.2 R jab
+34.3 L jab high
+34.3 R jab high
+34.4 L jab high
+34.4 L hook standard
+# bar 35
+35.1 R jab high
+35.2 L hook high
+35.2 R jab standard
+35.3 R uppercut high
+35.4 L jab high
+35.4 R jab standard
+# bar 36
+36.1 STEP RIGHT high
+36.1 STEP LEFT standard
+36.2 R jab high
+36.2 L uppercut standard
+36.3 L hook high
+36.3 R uppercut standard
+36.4 R jab
+36.4 L jab standard
+# bar 37
+37.1 L uppercut high
+37.1 R hook standard
+37.2 R uppercut high
+37.2 L uppercut standard
+37.3 L hook high
+37.3 R jab standard
+37.3+ L hook standard
+37.4 R jab
+37.4+ L hook standard
+# bar 38
+38.1 L jab high
+38.1 R hook standard
+38.2 L hook high
+38.2 L jab standard
+38.3 R jab
+38.3+ L hook standard
+38.4 L uppercut high
+38.4 R jab standard
+38.4+ L hook standard
+# bar 39
+39.1 R jab high
+39.2 L hook high
+39.2 R jab standard
+39.3 L hook high
+39.3 L jab standard
+39.3 R jab standard
+39.4 L jab
+# bar 41
+41.1 L jab high
+41.1 R jab high
+41.2 L hook high
+41.3 L uppercut high
+41.3 R jab standard
+41.3+ L hook standard
+41.4 L jab high
+41.4 R jab standard
+41.4+ L hook standard
+# bar 42
+42.1 R jab high
+42.1 R hook standard
+42.1+ L hook high
+42.2 R jab high
+42.2+ L hook high
+42.3 R uppercut high
+42.4 L jab high
+42.4 L hook standard
+# bar 43
+43.1 R uppercut high
+43.1 L uppercut standard
+43.2 L jab high
+43.2 R jab
+43.3 R jab high
+43.3 L hook standard
+43.4 L jab high
+43.4 R jab standard
+# bar 44
+44.1 R uppercut high
+44.1 R jab standard
+44.2 L jab high
+44.3 R hook high
+44.3 L jab standard
+44.4 L jab high
+44.4 R hook standard
+# bar 45
+45.1 R hook high
+45.1 L jab standard
+45.2 L jab high
+45.2 L uppercut standard
+45.3 R jab high
+45.3+ L hook high
+45.4 R jab
+45.4+ L hook high
+# bar 46
+46.1 DUCK
+46.2 L hook high
+46.2 L jab standard
+46.3 L jab high
+46.3 R jab high
+46.4 L jab high
+46.4 R jab
+# bar 47
+47.1 R jab high
+47.1 L hook standard
+47.2 L jab high
+47.2 R jab high
+47.2 L hook standard
+47.3 L jab
+47.3+ R hook high
+47.4 L jab high
+47.4+ R hook high
+# bar 49
+49.1 L jab high
+49.1 R jab high
+49.1 R hook standard
+49.2 R jab high
+49.2 L uppercut standard
+49.2+ L hook high
+49.3 R jab high
+49.3+ L hook high
+49.4 L jab high
+# bar 50
+50.1 R jab high
+50.2 L jab high
+50.2 R hook standard
+50.3 R jab
+50.4 L hook high
+# bar 51
+51.1 R jab high
+51.1 L jab standard
+51.2 L uppercut high
+51.2 R uppercut standard

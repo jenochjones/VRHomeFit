@@ -93,9 +93,10 @@ Real orchestral recordings do **not** have a perfectly steady BPM — there
 is rubato, and Beethoven's opening has fermatas — so there is no fixed
 beat grid to reuse. Instead, each trimmed recording was analysed with
 **librosa's beat tracker** (`librosa.beat.beat_track`), and the detected
-beat times were embedded in the song's `beats` array in `workout.js`
-(seconds from the start of the audio file). The punch chart is generated
-from those detected beats, and the recording is played with an
+beat times live in the song's `.pulse` chart file (`charts/<id>.pulse`),
+in its `beats:` section (seconds from the start of the audio file). The
+punch chart is read from that same file — one human-readable line per
+target, in bar.beat time — and the recording is played with an
 `AudioBufferSourceNode` on the same `AudioContext` clock as the chart:
 
 * A target's hit time is `songStartTime + beatTime` (a detected beat, or
@@ -139,13 +140,23 @@ agree to within 0.02 s everywhere.
 
 ## Files
 
-* `index.html` — menu, song cards, HUD, pause/summary overlays.
-* `workout.js` — the whole game: audio loading, chart generator (from the
-  detected `beats` arrays), Three.js + WebXR scene, scenery themes,
-  scoring, desktop controls.
+* `index.html` — menu, song cards, library search + tag chips, HUD,
+  pause/summary overlays.
+* `workout.js` — the whole game: `.pulse` parser, audio loading, Three.js
+  + WebXR scene, scenery themes, scoring, desktop controls. No embedded
+  beat maps or chart generator — those live in `charts/`.
+* `charts/` — one `.pulse` notation file per song (`cancan.pulse`,
+  `williamtell.pulse`, `beethoven5.pulse`), plus a short `charts/README.md`.
+  Each file holds the song's metadata, its detected beat times, and its
+  punch chart in human-readable bar.beat notation.
+* `tools/` — `generate-notation.mjs` (the one-time migration that turned
+  the old seeded-RNG charts into the three `.pulse` files) and
+  `smoke-test.mjs` (parses every `.pulse` file with the shipped parser
+  and checks beats, counts and round-trips — run with
+  `node tools/smoke-test.mjs`).
 * `audio/` — the three real recordings: `cancan.mp3` (1.7 MB),
   `beethoven5.mp3` (2.4 MB), `williamtell.mp3` (3.3 MB), all 128 kbps.
-* `style.css` — menu and HUD styling.
+* `style.css` — menu, song library, and HUD styling.
 * `.nojekyll` — lets GitHub Pages serve the files as-is.
 
 ## GitHub Pages setup
@@ -168,39 +179,142 @@ python3 -m http.server 8000
 WebXR requires a secure context (https, or `localhost`), which is why
 the hosted GitHub Pages URL is the recommended way to play on Quest.
 
-## How to add a new workout / song
+## The .pulse notation format
 
-Adding a song is adding **one entry** to the `SONGS` array in
-`workout.js` plus its MP3 in `audio/`. Everything else — chart, scenery,
-scoring, summary, best-score tracking — reads from it:
+Every song's targets are written in a plain-text `.pulse` file, one file
+per song in `charts/` — readable like sheet music, and the only thing the
+app needs (besides the MP3) to add a song. The app fetches the file,
+parses it with `parsePulse()` in `workout.js`, and synthesizes the
+targets from it; nothing about the chart is hard-coded in JavaScript.
 
-```js
-{
-  id: 'my-song',                 // unique, used for the best-score key
-  title: 'My Song',
-  composer: 'Composer — Work',
-  performer: 'Performer — licence note',
-  file: 'audio/my-song.mp3',     // 128 kbps MP3 in audio/
-  duration: 180.0,               // seconds (ffprobe the trimmed file)
-  bpm: 130,                      // measured average BPM (cosmetic: count-in
-                                 // + floor pulse; the chart uses `beats`)
-  seed: 1309,                    // fixed seed → same chart every run
-  theme: 'paris',                // 'paris' | 'alps' | 'concert'
-  swatch: 'linear-gradient(...)',// song-card accent
-  intensity: 'High',
-  desc: 'One-line description for the card.',
-  beats: [0.42, 0.89, 1.36, ...] // detected beat times, seconds from audio
-                                 // start — see below for how to make these
-}
+A file has three parts, in order: a header, a `beats:` section, and a
+`chart:` section. `#` starts a comment, blank lines are ignored.
+
+### Header
+
+`key: value` lines at the top of the file. All fields except `seed` are
+used by the app; `seed` is provenance (the seed the old RNG chart for
+this song was generated from — see `tools/generate-notation.mjs`).
+
+| Field | Example | Used for |
+| --- | --- | --- |
+| `title` | `Can-Can` | Song card |
+| `composer` | `Jacques Offenbach — Orpheus in the Underworld` | Song card |
+| `performer` | `Musopen recording — public domain` | Song card / search |
+| `file` | `audio/cancan.mp3` | Which recording to play |
+| `duration` | `106.89` | Card length, progress bar (seconds) |
+| `bpm` | `184.6` | Count-in + floor pulse (cosmetic); the chart uses `beats:` |
+| `theme` | `paris` | Scenery: `paris` \| `alps` \| `concert` |
+| `intensity` | `High` | Badge on the song card |
+| `swatch` | `linear-gradient(90deg,#ff7ab8,#ffb347,#7b5cff)` | Card accent bar |
+| `seed` | `1401` | Provenance only (optional) |
+| `tags` | `classical, fast, gallop, paris, sprint` | Tag chips + search |
+| `desc` | `The famous Paris gallop, as a real recording…` | Song card / search |
+
+**Tags** are a comma-separated list. Every unique tag across all songs
+becomes a filter chip in the song library, and the search box matches
+against title, composer, performer, description **and** tags — so a
+tag like `fast`, `paris` or `finale` is how a player finds a song.
+Keep tags short, lowercase, and shared across songs where they mean the
+same thing (e.g. use `fast` on every fast song, not `fast` on one and
+`speedy` on another).
+
+### Beats
+
+One detected beat time per line, in seconds from the start of the audio
+file, strictly increasing. These are machine-generated (see "How to add
+a new song" below) — you do not write them by hand, but you can read
+them: the first line is the first beat of the recording.
+
+```pulse
+beats:
+0.139
+0.441
+0.743
+1.068
 ```
 
-To make a beat map for a new track:
+### Chart
 
-1. Trim the recording to workout length with ffmpeg (128 kbps, fades at
-   the cut points, loudness-normalise to −16 LUFS so it matches the
-   others).
-2. Run librosa's beat tracker on the **trimmed** file and check the result
-   before shipping it:
+One event per line. Time is **bar.beat in 4/4**: `12.3` means bar 12,
+beat 3. Beat 1 of bar 1 is the first detected beat, so bar.beat converts
+to a beat index as `(bar − 1) × 4 + (beat − 1)`, and the hit time is that
+beat's detected time. A `+` after the beat means the **half-beat** after
+it — the midpoint between that beat and the next detected beat.
+
+Grammar (one line):
+
+```
+<bar>.<beat>[+] <event> [<intensity>]
+
+<event>     ::= L jab | L hook | L uppercut
+              | R jab | R hook | R uppercut
+              | DUCK
+              | STEP LEFT | STEP RIGHT
+<intensity> ::= high | standard        (absent = plays on both)
+```
+
+* `L` / `R` is the hand (blue = left, red = right). Punch types are
+  `jab` (straight), `hook` (from the side), `uppercut` (from below).
+* `DUCK` is a gold bar to duck under; `STEP LEFT` / `STEP RIGHT` is a
+  side-step prompt.
+* A trailing `high` means the line plays only on **High Cardio**; a
+  trailing `standard` means only on **Standard**. No word means the line
+  plays on **both** intensities. (The three shipped charts were
+  generated from the old RNG charts, whose High and Standard versions
+  diverge after the first differing roll, so most of their lines carry
+  an intensity word and only ~10–15% are shared. A chart written by
+  hand will usually be the opposite: mostly shared lines, with a few
+  extra `high` lines for the harder version.)
+
+Annotated example — the opening bars of the Can-Can chart:
+
+```pulse
+chart:
+# bar 1
+1.1 L jab            # bar 1, beat 1 — left jab, both intensities
+1.2 R jab            # bar 1, beat 2 — right jab, both intensities
+# bar 3
+3.1 L jab high       # bar 3, beat 1 — left jab, High Cardio only
+# bar 4
+4.1 DUCK             # bar 4, beat 1 — duck under the bar, both intensities
+4.3 R jab high       # bar 4, beat 3 — right jab, High Cardio only
+# bar 5
+5.1 R hook high      # bar 5, beat 1 — right hook, High Cardio only
+5.2 L jab            # bar 5, beat 2 — left jab, both intensities
+5.4 R uppercut high  # bar 5, beat 4 — right uppercut, High Cardio only
+5.4 L hook standard  # same moment, Standard only — left hook instead
+# bar 6
+6.3 R jab high       # bar 6, beat 3 — right jab, High Cardio only
+```
+
+A half-beat line looks the same with a `+` — this one is from a burst
+in the Can-Can finale (bar 60), where four punches land across two beats:
+
+```pulse
+60.3+ R hook high    # bar 60, half-beat after beat 3 — right hook, High only
+```
+
+Notes for hand-writing a chart:
+
+* Leave a 4-beat breather every 32 beats (no events on beats 29–32 of
+  each 32-beat block) — that is the rest gap the shipped charts use.
+* Put a `DUCK` roughly every 24 beats and a `STEP` roughly every 40
+  beats, offset from each other, and keep them off the breather beats.
+* Do not put a half-beat (`+`) on the last beat of the beat map — there
+  is no next beat to take the midpoint with, and the parser rejects it.
+* A line the parser cannot read (bad time, unknown punch type, beat
+  past the end of the map) stops that song from starting and shows an
+  error on the menu — run `node tools/smoke-test.mjs` after editing a
+  chart to catch that before shipping it.
+
+## How to add a new workout / song
+
+1. **Drop the MP3 in `audio/`** — 128 kbps, loudness-normalised to
+   −16 LUFS so it matches the other recordings, with short fades at any
+   trim points.
+2. **Generate the beat map with librosa** on the **trimmed** file and
+   check it before shipping:
    ```python
    import librosa, numpy as np
    y, sr = librosa.load('my-song.mp3', sr=22050, mono=True)
@@ -211,16 +325,33 @@ To make a beat map for a new track:
    ```
    The beat count should cover the whole track (no long gap with zero
    beats), and the p10–p90 inter-beat range should be tight — if the
-   tracker loses lock part-way (like Beethoven after 2:32), trim the track
-   to the steady section instead of shipping a guessed grid.
-3. Paste the beat times into the song's `beats` array.
+   tracker loses lock part-way (like Beethoven after 2:32), trim the
+   track to the steady section instead of shipping a guessed grid.
+   Paste the beat times (one per line, 3 decimals) into the `beats:`
+   section of the new `.pulse` file.
+3. **Write the `.pulse` file** in `charts/` — header (see the table
+   above, including `tags:`), the `beats:` section from step 2, and a
+   `chart:` section, one line per target in bar.beat notation. You can
+   write it by hand, or generate a first draft from the beat map and
+   then edit it like sheet music. Verify it with
+   `node tools/smoke-test.mjs` (it checks beats, counts and round-trips)
+   after adding the file to the test's expected-counts table — or, for a
+   quick check, just open the app and watch the menu error if the file
+   fails to parse.
+4. **Add one line to `SONGS`** in `workout.js`:
+   ```js
+   { id: 'my-song', chart: 'charts/my-song.pulse' },
+   ```
+   Everything else — title, beats, chart, tags, scenery theme — is read
+   from the `.pulse` file, so that one line is the whole code change.
 
 To add a **new scenery theme**, write a `build<Theme>()` function next to
 `buildParis()` / `buildAlps()` / `buildConcert()` in `workout.js`, add it
-to `buildScenery()`, and reference its id from the song's `theme` field.
+to `buildScenery()`, and reference its id from the song's `theme` field
+in the `.pulse` header.
 To add a **new workout type** (e.g. squats, knee strikes), add a new event
-`kind` in `buildChart()` plus a mesh maker and a judgement branch in
-`updateEvents()`.
+`kind` to the `.pulse` grammar and `parsePulseLine()`, plus a mesh maker
+and a judgement branch in `updateEvents()`.
 
 ## Known limits / next steps
 
@@ -231,6 +362,6 @@ To add a **new workout type** (e.g. squats, knee strikes), add a new event
   long); the other two tracks are 2:32 and 3:32.
 * Desktop mode is for testing the chart and music; real punch detection
   (controller velocity + proximity) only runs in VR.
-* Ideas for later: more songs (add one `SONGS` entry + MP3 each), more
-  workout types (squats, knee strikes, speed-bag rounds), per-song
-  leaderboards, and a warm-up track.
+* Ideas for later: more songs (one `.pulse` file + MP3 + one `SONGS` line
+  each), more workout types (squats, knee strikes, speed-bag rounds),
+  per-song leaderboards, and a warm-up track.

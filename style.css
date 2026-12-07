@@ -38,6 +38,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e1a; col
 button.seg { padding: 9px 18px; font-size: 14px; border-radius: 99px; }
 button.seg.active { background: #38e1ff; color: #06121a; border-color: #38e1ff; }
 
+/* ---------- Song library: search + tag chips ---------- */
+.library-tools { max-width: 660px; margin: 0 auto 4px; }
+#song-search { width: 100%; padding: 11px 16px; font-size: 15px; border-radius: 99px; border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.08); color: #eef2f7; outline: none; }
+#song-search::placeholder { color: rgba(238,242,247,.55); }
+#song-search:focus { border-color: #38e1ff; }
+.chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 12px 0 4px; }
+button.chip { padding: 6px 14px; font-size: 13px; border-radius: 99px; }
+button.chip.active { background: #38e1ff; color: #06121a; border-color: #38e1ff; }
+#song-count { margin: 4px auto 0; }
+#song-empty { margin: 18px auto; font-size: 15px; }
+.song-card .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.song-card .tags span { font-size: 11px; font-weight: 700; color: #38e1ff; border: 1px solid rgba(56,225,255,.45); border-radius: 99px; padding: 2px 8px; }
+
 .songs { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 6px 0 20px; }
 .song-card { width: 280px; text-align: left; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: 16px; padding: 16px; cursor: pointer; transition: transform .12s, border-color .12s, box-shadow .12s; }
 .song-card:hover { transform: translateY(-2px); border-color: rgba(56,225,255,.7); box-shadow: 0 8px 28px rgba(0,0,0,.45); }

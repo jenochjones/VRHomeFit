@@ -18,11 +18,12 @@
 // HOW BEAT SYNC WORKS
 //   Real orchestral recordings do NOT have a perfectly steady BPM (rubato,
 //   fermatas), so there is no fixed beat grid. Each track was analysed with
-//   librosa's beat tracker (see README.md): the detected beat times are
-//   embedded in each song's `beats` array (seconds from the start of the
-//   audio file). The punch chart is generated FROM those detected beats, and
-//   the recording is played with an AudioBufferSourceNode on the same
-//   AudioContext clock as the chart, so a target's hit time is
+//   librosa's beat tracker (see README.md): the detected beat times live in
+//   the song's `.pulse` chart file (charts/<id>.pulse), in its `beats:`
+//   section (seconds from the start of the audio file). The punch chart is
+//   read FROM that file — one human-readable line per target, in bar.beat
+//   time — and the recording is played with an AudioBufferSourceNode on the
+//   same AudioContext clock as the chart, so a target's hit time is
 //   songStartTime + beatTime and it spawns `travel` seconds early, arriving
 //   in the hit zone exactly on a real beat in the recording. Pausing
 //   suspends the AudioContext, freezing music and chart together.
@@ -30,12 +31,12 @@
 //   only cosmetic — the chart itself uses the detected beat times.
 //
 // HOW TO ADD A WORKOUT / SONG
-//   Add ONE entry to SONGS below: id, title, composer, performer, file,
-//   duration, bpm (measured average), beats (detected beat times, seconds),
-//   seed, swatch colours and scenery theme. The chart generator, scenery
-//   builder, scoring and summary all read from it. To make a beat map for a
-//   new track, trim the recording, run librosa.beat.beat_track on it, and
-//   paste the resulting beat times into `beats` (see README.md).
+//   1) Drop the MP3 in audio/. 2) Write its `.pulse` file in charts/
+//   (header + `beats:` from librosa + one `chart:` line per target — see
+//   README.md, "The .pulse notation format"). 3) Add ONE line to SONGS
+//   below pointing at the file. The file is the source of truth for the
+//   song's metadata, beat map, chart and tags; the scenery builder,
+//   scoring and summary all read from the loaded song.
 // ---------------------------------------------------------------------------
 
 import * as THREE from 'three';
@@ -44,17 +45,6 @@ const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// Seeded RNG so every song's chart is the same every run (fair + testable).
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 // ---------------- Note helpers ----------------
 // midiToFreq is used by the count-in ticks and the cool-down pad.
 const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -62,143 +52,16 @@ const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
 // ---------------- Songs ----------------
 // Real recordings: each entry points at its MP3 in audio/ and carries the
 // beat times detected from that recording (see the header comment).
+// Song library: one entry per .pulse chart file. Everything else —
+// title, composer, beats, chart, tags — is read from the file header
+// by loadLibrary() below, so the file is the source of truth. To add a
+// song, drop its MP3 in audio/, write its .pulse file, and add one line
+// here. (The three charts below were generated from the old seeded-RNG
+// charts; see tools/generate-notation.mjs for how.)
 const SONGS = [
-  {
-    id: 'cancan',
-    title: 'Can-Can',
-    composer: 'Jacques Offenbach — Orpheus in the Underworld',
-    performer: 'Musopen recording — public domain',
-    file: 'audio/cancan.mp3',
-    duration: 106.89,
-    bpm: 184.6, // measured average (gallop pulse); tempo is steady throughout
-    seed: 1401,
-    theme: 'paris',
-    swatch: 'linear-gradient(90deg,#ff7ab8,#ffb347,#7b5cff)',
-    intensity: 'High',
-    desc: 'The famous Paris gallop, as a real recording. A short sprint — 1:47 of pure gallop, the highest punch rate of the three.',
-    // Detected beat times (seconds from audio start), librosa beat tracking.
-    beats: [
-      0.139, 0.441, 0.743, 1.068, 1.393, 1.741, 2.067, 2.392, 2.694, 2.995, 3.297, 3.622,
-      3.947, 4.296, 4.644, 4.946, 5.248, 5.550, 5.851, 6.153, 6.502, 6.850, 7.221, 7.570,
-      7.895, 8.243, 8.591, 8.940, 9.288, 9.613, 9.961, 10.286, 10.612, 10.960, 11.285, 11.633,
-      11.981, 12.330, 12.655, 12.980, 13.305, 13.653, 13.978, 14.303, 14.652, 14.977, 15.325, 15.650,
-      15.975, 16.300, 16.625, 16.974, 17.345, 17.670, 18.019, 18.390, 18.739, 19.064, 19.412, 19.737,
-      20.085, 20.434, 20.782, 21.130, 21.478, 21.804, 22.129, 22.454, 22.825, 23.174, 23.522, 23.870,
-      24.218, 24.543, 24.869, 25.194, 25.565, 25.913, 26.239, 26.587, 26.935, 27.260, 27.632, 27.980,
-      28.328, 28.677, 29.002, 29.327, 29.652, 29.977, 30.279, 30.604, 30.952, 31.277, 31.602, 31.927,
-      32.253, 32.601, 32.926, 33.251, 33.576, 33.901, 34.249, 34.575, 34.876, 35.201, 35.527, 35.852,
-      36.177, 36.479, 36.804, 37.129, 37.431, 37.756, 38.081, 38.406, 38.731, 39.056, 39.335, 39.613,
-      39.915, 40.217, 40.542, 40.890, 41.215, 41.540, 41.842, 42.144, 42.446, 42.794, 43.143, 43.491,
-      43.839, 44.141, 44.466, 44.791, 45.140, 45.441, 45.767, 46.092, 46.417, 46.719, 47.044, 47.345,
-      47.671, 47.972, 48.298, 48.623, 48.948, 49.273, 49.575, 49.923, 50.248, 50.573, 50.898, 51.223,
-      51.548, 51.850, 52.175, 52.477, 52.779, 53.081, 53.429, 53.754, 54.079, 54.404, 54.706, 55.008,
-      55.333, 55.658, 55.983, 56.308, 56.633, 56.935, 57.237, 57.562, 57.864, 58.189, 58.491, 58.816,
-      59.118, 59.443, 59.745, 60.047, 60.349, 60.651, 60.976, 61.301, 61.626, 61.951, 62.276, 62.601,
-      62.926, 63.251, 63.576, 63.925, 64.226, 64.551, 64.877, 65.178, 65.503, 65.829, 66.154, 66.479,
-      66.804, 67.129, 67.454, 67.802, 68.127, 68.452, 68.754, 69.079, 69.404, 69.706, 70.008, 70.333,
-      70.658, 70.960, 71.262, 71.564, 71.866, 72.168, 72.493, 72.818, 73.143, 73.445, 73.747, 74.072,
-      74.397, 74.699, 75.024, 75.349, 75.651, 75.952, 76.254, 76.556, 76.858, 77.183, 77.531, 77.857,
-      78.182, 78.507, 78.809, 79.134, 79.459, 79.761, 80.062, 80.387, 80.713, 81.014, 81.316, 81.618,
-      81.920, 82.222, 82.547, 82.872, 83.197, 83.499, 83.801, 84.126, 84.428, 84.730, 85.055, 85.380,
-      85.682, 85.983, 86.309, 86.610, 86.936, 87.261, 87.562, 87.864, 88.166, 88.468, 88.747, 89.049,
-      89.350, 89.652, 89.954, 90.233, 90.535, 90.813, 91.115, 91.417, 91.719, 92.044, 92.369, 92.694,
-      93.019, 93.321, 93.623, 93.925, 94.227, 94.552, 94.900, 95.225, 95.550, 95.875, 96.177, 96.479,
-      96.804, 97.129, 97.431, 97.756, 98.081, 98.383, 98.731, 99.056, 99.381, 99.706, 100.032, 100.357,
-      100.682, 101.007, 101.332, 101.657, 101.959, 102.284,
-    ],
-  },
-  {
-    id: 'williamtell',
-    title: 'William Tell Overture — Finale',
-    composer: 'Gioachino Rossini',
-    performer: 'U.S. Marine Band, 2000 — U.S. government, public domain',
-    file: 'audio/williamtell.mp3',
-    duration: 212.01,
-    bpm: 152.0, // measured average; tempo is steady throughout the finale
-    seed: 1522,
-    theme: 'alps',
-    swatch: 'linear-gradient(90deg,#ffd166,#7ee081,#38b6ff)',
-    intensity: 'High',
-    desc: 'The Lone Ranger gallop, as a real recording. Trimmed to the finale only (from 7:30 in the full overture) — driving and relentless.',
-    beats: [
-      0.859, 1.231, 1.602, 1.974, 2.345, 2.694, 3.065, 3.413, 3.785, 4.180, 4.551, 4.899,
-      5.294, 5.666, 6.060, 6.432, 6.803, 7.175, 7.570, 7.941, 8.359, 8.754, 9.149, 9.520,
-      9.915, 10.310, 10.681, 11.076, 11.471, 11.865, 12.260, 12.655, 13.050, 13.444, 13.839, 14.234,
-      14.629, 15.000, 15.395, 15.790, 16.161, 16.556, 16.951, 17.345, 17.717, 18.112, 18.506, 18.878,
-      19.296, 19.667, 20.062, 20.457, 20.852, 21.246, 21.618, 22.013, 22.407, 22.802, 23.197, 23.591,
-      23.986, 24.381, 24.776, 25.170, 25.565, 25.960, 26.355, 26.773, 27.167, 27.655, 28.143, 28.537,
-      28.932, 29.327, 29.745, 30.140, 30.534, 30.952, 31.324, 31.718, 32.113, 32.531, 32.926, 33.344,
-      33.739, 34.133, 34.528, 34.923, 35.318, 35.736, 36.130, 36.525, 36.920, 37.314, 37.709, 38.104,
-      38.475, 38.847, 39.195, 39.544, 39.938, 40.333, 40.728, 41.123, 41.517, 41.912, 42.330, 42.748,
-      43.143, 43.514, 43.909, 44.304, 44.698, 45.116, 45.534, 45.952, 46.347, 46.742, 47.137, 47.531,
-      47.926, 48.321, 48.715, 49.110, 49.505, 49.876, 50.271, 50.666, 51.084, 51.479, 51.873, 52.268,
-      52.663, 53.058, 53.452, 53.847, 54.242, 54.637, 55.031, 55.426, 55.821, 56.216, 56.610, 56.982,
-      57.400, 57.794, 58.189, 58.607, 59.025, 59.420, 59.768, 60.116, 60.465, 60.860, 61.254, 61.672,
-      62.067, 62.485, 62.880, 63.298, 63.692, 64.087, 64.505, 64.900, 65.318, 65.736, 66.130, 66.548,
-      66.966, 67.384, 67.779, 68.197, 68.615, 69.010, 69.428, 69.822, 70.217, 70.635, 71.053, 71.494,
-      71.912, 72.307, 72.725, 73.120, 73.514, 73.932, 74.350, 74.745, 75.163, 75.558, 75.976, 76.370,
-      76.788, 77.206, 77.648, 78.042, 78.437, 78.855, 79.273, 79.691, 80.109, 80.527, 80.945, 81.363,
-      81.781, 82.222, 82.640, 83.058, 83.476, 83.894, 84.312, 84.730, 85.148, 85.566, 86.007, 86.425,
-      86.843, 87.261, 87.679, 88.097, 88.491, 88.932, 89.374, 89.792, 90.210, 90.627, 91.045, 91.463,
-      91.881, 92.299, 92.717, 93.135, 93.553, 93.971, 94.412, 94.830, 95.248, 95.666, 96.084, 96.502,
-      96.920, 97.338, 97.756, 98.174, 98.592, 98.987, 99.405, 99.823, 100.241, 100.659, 101.100, 101.518,
-      101.936, 102.377, 102.795, 103.236, 103.654, 104.049, 104.467, 104.885, 105.302, 105.720, 106.138, 106.556,
-      106.974, 107.392, 107.810, 108.251, 108.669, 109.087, 109.482, 109.877, 110.295, 110.690, 111.107, 111.525,
-      111.943, 112.338, 112.733, 113.128, 113.546, 113.940, 114.358, 114.776, 115.194, 115.589, 115.984, 116.378,
-      116.773, 117.191, 117.609, 118.027, 118.422, 118.840, 119.234, 119.629, 120.024, 120.419, 120.837, 121.231,
-      121.603, 121.974, 122.346, 122.717, 123.112, 123.530, 123.948, 124.389, 124.807, 125.225, 125.620, 126.038,
-      126.433, 126.851, 127.269, 127.710, 128.151, 128.546, 128.940, 129.358, 129.753, 130.148, 130.566, 130.961,
-      131.379, 131.773, 132.168, 132.586, 132.981, 133.399, 133.817, 134.211, 134.606, 135.024, 135.419, 135.814,
-      136.231, 136.626, 137.021, 137.439, 137.834, 138.228, 138.646, 139.041, 139.436, 139.807, 140.179, 140.550,
-      140.922, 141.293, 141.688, 142.060, 142.454, 142.872, 143.290, 143.685, 144.033, 144.382, 144.730, 145.125,
-      145.519, 145.914, 146.332, 146.727, 147.145, 147.540, 147.958, 148.376, 148.770, 149.188, 149.583, 150.001,
-      150.349, 150.698, 151.046, 151.441, 151.835, 152.253, 152.648, 153.020, 153.437, 153.879, 154.273, 154.668,
-      155.063, 155.504, 155.922, 156.317, 156.735, 157.153, 157.571, 157.965, 158.383, 158.801, 159.196, 159.591,
-      160.009, 160.427, 160.821, 161.216, 161.611, 162.029, 162.424, 162.818, 163.213, 163.585, 163.933, 164.281,
-      164.676, 165.071, 165.465, 165.883, 166.278, 166.696, 167.091, 167.509, 167.903, 168.321, 168.716, 169.134,
-      169.529, 169.877, 170.225, 170.574, 170.969, 171.363, 171.781, 172.199, 172.594, 172.989, 173.407, 173.825,
-      174.219, 174.614, 175.032, 175.450, 175.845, 176.263, 176.704, 177.122, 177.517, 177.935, 178.352, 178.747,
-      179.142, 179.537, 179.931, 180.349, 180.744, 181.139, 181.510, 181.905, 182.300, 182.671, 183.066, 183.461,
-      183.856, 184.274, 184.692, 185.086, 185.481, 185.899, 186.270, 186.619, 186.990, 187.362, 187.733, 188.128,
-      188.523, 188.918, 189.312, 189.707, 190.102, 190.497, 190.914, 191.309, 191.704, 192.099, 192.493, 192.911,
-      193.306, 193.724, 194.119, 194.514, 194.908, 195.303, 195.698, 196.093, 196.487, 196.882, 197.277, 197.671,
-      198.043, 198.415, 198.809, 199.181, 199.552, 199.924, 200.342, 200.760, 201.154, 201.526, 201.921, 202.315,
-      202.710, 203.105, 203.500,
-    ],
-  },
-  {
-    id: 'beethoven5',
-    title: 'Symphony No. 5 — 1st Movement',
-    composer: 'Ludwig van Beethoven',
-    performer: 'Skidmore College Orchestra via Musopen — public domain',
-    file: 'audio/beethoven5.mp3',
-    duration: 152.5,
-    bpm: 80.7, // measured average (conducted half-note pulse); steady to 2:32
-    seed: 1203,
-    theme: 'concert',
-    swatch: 'linear-gradient(90deg,#1b2a6b,#7b5cff,#ffd166)',
-    intensity: 'High',
-    desc: 'Da-da-da-DAH, played by a real orchestra. The opening fermatas are in the music — punches land on the steady conducted pulse underneath. Fades out at 2:32, where the recording moves into a quiet, rubato passage.',
-    beats: [
-      0.882, 1.509, 2.229, 2.926, 3.622, 4.319, 5.039, 5.735, 6.432, 7.129, 7.825, 8.522,
-      9.334, 10.054, 10.774, 11.517, 12.260, 13.026, 13.793, 14.559, 15.302, 16.045, 16.765, 17.508,
-      18.297, 19.017, 19.807, 20.480, 21.153, 21.827, 22.500, 23.243, 23.986, 24.752, 25.519, 26.262,
-      27.005, 27.678, 28.375, 29.164, 29.931, 30.720, 31.509, 32.299, 33.088, 33.855, 34.644, 35.364,
-      36.153, 36.920, 37.686, 38.429, 39.195, 39.938, 40.681, 41.424, 42.167, 42.887, 43.654, 44.397,
-      45.140, 45.859, 46.626, 47.392, 48.135, 48.878, 49.621, 50.411, 51.107, 51.897, 52.686, 53.499,
-      54.288, 55.078, 55.867, 56.633, 57.400, 58.166, 58.909, 59.652, 60.395, 61.138, 61.881, 62.624,
-      63.367, 64.110, 64.877, 65.620, 66.339, 67.129, 67.895, 68.638, 69.381, 70.171, 70.983, 71.750,
-      72.539, 73.305, 74.048, 74.838, 75.604, 76.370, 77.090, 77.810, 78.530, 79.296, 80.062, 80.829,
-      81.572, 82.292, 83.035, 83.754, 84.497, 85.264, 86.007, 86.750, 87.493, 88.213, 88.956, 89.675,
-      90.419, 91.162, 91.858, 92.555, 93.275, 94.041, 94.784, 95.504, 96.223, 96.990, 97.872, 98.638,
-      99.428, 100.217, 101.007, 101.796, 102.586, 103.329, 104.095, 104.861, 105.628, 106.394, 107.183, 107.903,
-      108.623, 109.343, 110.039, 110.736, 111.479, 112.245, 112.965, 113.685, 114.405, 115.125, 115.914, 116.657,
-      117.400, 118.143, 118.909, 119.676, 120.465, 121.208, 122.067, 122.903, 123.739, 124.575, 125.318, 126.038,
-      126.758, 127.478, 128.197, 128.894, 129.544, 130.241, 130.984, 131.727, 132.493, 133.259, 134.026, 134.792,
-      135.558, 136.324, 137.067, 137.810, 138.553, 139.320, 140.040, 140.759, 141.502, 142.245, 142.988, 143.708,
-      144.428, 145.148, 145.914, 146.657, 147.377, 148.143, 148.886, 149.606, 150.349, 151.115,
-    ],
-  },
+  { id: 'cancan', chart: 'charts/cancan.pulse' },
+  { id: 'williamtell', chart: 'charts/williamtell.pulse' },
+  { id: 'beethoven5', chart: 'charts/beethoven5.pulse' },
 ];
 
 // Median inter-beat interval (seconds) for a song's detected beat map.
@@ -313,78 +176,132 @@ function playTick(time, accent = false) {
   playTone({ freq: accent ? 880 : 660, time, dur: 0.08, type: 'sine', vol: 0.25 });
 }
 
-// ---------------- Chart generator ----------------
-// Builds the full punch chart BEFORE the song starts, FROM the detected
-// beat times in song.beats (seconds from the start of the recording):
-// singles on beats, alternating L/R, doubles on strong phrases, bursts of
-// half-beat punches in the finale, a 4-beat breathing gap every 32 beats,
-// and duck bars / side-steps sprinkled in. Every event's hit time is
-// songStartTime + beatTime, so it lands exactly on a real beat.
-// Punch density is set as punches-per-second (rate * median beat length),
-// so the fast Can-Can (0.33 s beats) does not get an impossible density
-// while the slower Beethoven (0.74 s beats) still feels full.
-function buildChart(song, intensityMode) {
-  const beats = song.beats;
-  const rng = mulberry32(song.seed);
-  const densityMul = intensityMode === 'high' ? 1.0 : 0.68;
-  const medianIbi = medianIBI(song);
+// ---------------- .pulse notation: parser + chart builder ----------------
+// The .pulse format (full spec in README.md, "The .pulse notation format"):
+//   header:  `key: value` lines — title, composer, performer, file,
+//            duration, bpm, theme, intensity, swatch, seed, tags, desc
+//   beats:   one detected beat time (seconds) per line, strictly increasing
+//   chart:   one event per line, in bar.beat time (4/4):
+//              `12.3 L jab`          bar 12, beat 3, left jab
+//              `12.3+ R hook`        half-beat after 12.3 (midpoint to 12.4)
+//              `16.1 DUCK`           duck bar on bar 16, beat 1
+//              `20.1 STEP LEFT`      side-step prompt
+//            A trailing `high` / `standard` word means the line plays only
+//            on that intensity; no word means it plays on both. `#` starts
+//            a comment; blank lines are ignored.
+function parsePulseLine(line, beats) {
+  const parts = line.split(/\s+/);
+  const m = parts[0].match(/^(\d+)\.(\d+)(\+)?$/);
+  if (!m) throw new Error('Bad chart time in .pulse file: ' + line);
+  const bar = parseInt(m[1], 10), beatInBar = parseInt(m[2], 10), half = !!m[3];
+  if (beatInBar < 1 || beatInBar > 4) throw new Error('Beat must be 1-4 in .pulse file: ' + line);
+  const beatIdx = (bar - 1) * 4 + (beatInBar - 1);
+  if (beatIdx < 0 || beatIdx >= beats.length) throw new Error('Chart time past the end of the beat map: ' + line);
+  let beatTime;
+  if (half) {
+    if (beatIdx + 1 >= beats.length) throw new Error('Half-beat past the end of the beat map: ' + line);
+    beatTime = (beats[beatIdx] + beats[beatIdx + 1]) / 2;
+  } else {
+    beatTime = beats[beatIdx];
+  }
+  // Trailing intensity word (absent = both intensities).
+  let intensity = 'both';
+  let body = parts;
+  const last = parts[parts.length - 1];
+  if (last === 'high' || last === 'standard') { intensity = last; body = parts.slice(0, -1); }
+  const rest = body.slice(1);
+  let ev;
+  if (rest.length === 1 && rest[0] === 'DUCK') ev = { kind: 'duck' };
+  else if (rest.length === 2 && rest[0] === 'STEP' && (rest[1] === 'LEFT' || rest[1] === 'RIGHT')) {
+    ev = { kind: 'step', dir: rest[1] === 'RIGHT' ? 1 : -1 };
+  } else if (rest.length === 2 && (rest[0] === 'L' || rest[0] === 'R') && ['jab', 'hook', 'uppercut'].includes(rest[1])) {
+    ev = { kind: 'punch', hand: rest[0], type: rest[1] };
+  } else {
+    throw new Error('Bad chart line in .pulse file: ' + line);
+  }
+  return { ...ev, beat: beatIdx + (half ? 0.5 : 0), beatTime, intensity };
+}
+
+// Parses a whole .pulse file into { meta, beats, events }. `events` are
+// raw notation events: beatTime is seconds from the start of the audio
+// file (not yet offset by the count-in startTime), and `intensity` is
+// 'both' | 'high' | 'standard'.
+function parsePulse(text) {
+  const meta = {};
+  const beats = [];
   const events = [];
-  let lastHand = rng() < 0.5 ? 'L' : 'R';
-  const other = (h) => (h === 'L' ? 'R' : 'L');
-  // Intensity ramps with progress through the track.
-  const intensityAt = (i) => {
-    const p = i / Math.max(1, beats.length - 1);
-    if (p < 0.12) return 0.45;
-    if (p < 0.45) return 0.65;
-    if (p < 0.70) return 0.8;
-    if (p < 0.88) return 0.9;
-    return 1.0;
+  let section = 'header';
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    if (line === 'beats:') { section = 'beats'; continue; }
+    if (line === 'chart:') { section = 'chart'; continue; }
+    if (section === 'header') {
+      const i = line.indexOf(':');
+      if (i < 0) throw new Error('Bad header line in .pulse file: ' + line);
+      meta[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+    } else if (section === 'beats') {
+      const v = parseFloat(line);
+      if (!Number.isFinite(v)) throw new Error('Bad beat time in .pulse file: ' + line);
+      beats.push(v);
+    } else {
+      events.push(parsePulseLine(line, beats));
+    }
+  }
+  if (!beats.length) throw new Error('.pulse file has no beats: section');
+  if (!events.length) throw new Error('.pulse file has no chart: section');
+  const parsed = {
+    title: meta.title, composer: meta.composer, performer: meta.performer,
+    file: meta.file, duration: parseFloat(meta.duration), bpm: parseFloat(meta.bpm),
+    theme: meta.theme, intensity: meta.intensity, swatch: meta.swatch,
+    seed: meta.seed ? parseInt(meta.seed, 10) : null,
+    tags: meta.tags ? meta.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+    desc: meta.desc || '',
   };
-  const punch = (beatIdx, time, hand, type) => {
+  for (const k of ['title', 'composer', 'file', 'theme']) {
+    if (!parsed[k]) throw new Error('.pulse file is missing header field: ' + k);
+  }
+  if (!Number.isFinite(parsed.duration) || !Number.isFinite(parsed.bpm)) {
+    throw new Error('.pulse file has a bad duration/bpm header');
+  }
+  return { meta: parsed, beats, events };
+}
+
+// Loads + parses a song's .pulse file (cached on the song object after the
+// first load) and merges the parsed metadata into the song. Throws on a
+// fetch or parse failure; the caller shows the error and does not start.
+async function loadSong(song) {
+  if (song.beats) return song;
+  const res = await fetch(song.chart);
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' fetching ' + song.chart);
+  const parsed = parsePulse(await res.text());
+  Object.assign(song, parsed.meta, { beats: parsed.beats, rawEvents: parsed.events });
+  return song;
+}
+
+// Synthesizes the playable chart from a loaded song's notation events:
+// keeps only the lines for the chosen intensity ('both' lines always
+// play), converts each line's beatTime to an absolute hit time
+// (startTime + beatTime), and returns events in the same shape the game
+// loop expects (kind, hand, type, dir, beat, time, x, y, hit, judged,
+// mesh) — sorted by hit time, exactly as the old generator returned.
+function buildChartFromNotation(song, intensityMode, startTime) {
+  const events = [];
+  for (const raw of song.rawEvents) {
+    if (raw.intensity !== 'both' && raw.intensity !== intensityMode) continue;
     const ev = {
-      kind: 'punch', beat: beatIdx, hand, type,
-      time: state.startTime + time,
-      x: hand === 'L' ? -0.55 : 0.55,
-      y: type === 'uppercut' ? 1.02 : 1.45,
+      kind: raw.kind, beat: raw.beat, time: startTime + raw.beatTime,
       hit: false, judged: false, mesh: null,
     };
-    if (type === 'hook') ev.x = hand === 'L' ? -0.85 : 0.85;
-    events.push(ev);
-  };
-  for (let i = 0; i < beats.length; i++) {
-    const t = beats[i];
-    const inten = intensityAt(i);
-    const inRest = (i % 32) >= 28; // 4-beat breather every 32 beats
-    if (inRest) continue;
-    // Duck bar: every 24 beats, offset from step prompts.
-    if (i % 24 === 12 && inten > 0.4) { events.push({ kind: 'duck', beat: i, time: state.startTime + t, hit: false, judged: false, mesh: null }); continue; }
-    // Side-step: every 40 beats.
-    if (i % 40 === 20 && inten > 0.5) { events.push({ kind: 'step', beat: i, dir: rng() < 0.5 ? -1 : 1, time: state.startTime + t, hit: false, judged: false, mesh: null }); continue; }
-    const rate = (0.7 + inten * 0.85) * densityMul; // punches per second
-    const p = clamp(rate * medianIbi, 0.05, 0.95); // per-beat punch probability
-    if (rng() > p) continue;
-    const roll = rng();
-    if (roll < 0.10 && inten >= 0.75) {
-      // Double: both hands on the same beat (strong phrase).
-      punch(i, t, 'L', 'jab'); punch(i, t, 'R', 'jab');
-      lastHand = rng() < 0.5 ? 'L' : 'R';
-    } else if (roll < 0.20 && inten >= 0.85 && i + 2 < beats.length) {
-      // Burst: 4 punches across this beat and the next, at the actual
-      // half-beat midpoints (beat lengths vary in a real recording, so
-      // midpoints are computed from the detected beat times, not assumed).
-      const times = [t, (t + beats[i + 1]) / 2, beats[i + 1], (beats[i + 1] + beats[i + 2]) / 2];
-      for (let k = 0; k < 4; k++) {
-        lastHand = other(lastHand);
-        punch(i + k * 0.5, times[k], lastHand, k % 2 === 0 ? 'jab' : 'hook');
-      }
-      i += 1; // consume the extra beat
-    } else {
-      // Single, usually alternating hands; sometimes a same-hand repeat.
-      lastHand = rng() < 0.78 ? other(lastHand) : lastHand;
-      const typeRoll = rng();
-      const type = typeRoll < 0.55 ? 'jab' : typeRoll < 0.82 ? 'hook' : 'uppercut';
-      punch(i, t, lastHand, type);
+    if (raw.kind === 'punch') {
+      ev.hand = raw.hand; ev.type = raw.type;
+      ev.x = raw.hand === 'L' ? -0.55 : 0.55;
+      ev.y = raw.type === 'uppercut' ? 1.02 : 1.45;
+      if (raw.type === 'hook') ev.x = raw.hand === 'L' ? -0.85 : 0.85;
+    } else if (raw.kind === 'step') {
+      ev.dir = raw.dir;
     }
+    events.push(ev);
   }
   events.sort((a, b) => a.time - b.time);
   return events;
@@ -879,6 +796,16 @@ async function startWorkout(song) {
   // Load + decode the real recording first (cached after the first play).
   // The menu stays up with a loading note until the audio is ready.
   $('menu-error').textContent = 'Loading ' + song.title + ' — decoding audio…';
+  // Load the notation chart first (cached after the first play). If the
+  // .pulse file fails to load or parse, show the error and do NOT start
+  // the music — there would be no targets to punch.
+  try {
+    await loadSong(song);
+  } catch (err) {
+    console.error('Could not load chart for', song.id, err);
+    $('menu-error').textContent = 'Could not load the chart for ' + song.title + '. Check your connection and try again.';
+    return;
+  }
   const buffer = await loadMusic(song);
   if (!buffer) {
     $('menu-error').textContent = 'Could not load the music for ' + song.title + '. Check your connection and try again.';
@@ -908,7 +835,7 @@ async function startWorkout(song) {
   // beat 0 — the first detected beat time — when the count-in ends.
   const spb = 60 / song.bpm;
   state.startTime = audioCtx.currentTime + spb * 4 + 0.15;
-  state.chart = buildChart(song, state.intensityMode);
+  state.chart = buildChartFromNotation(song, state.intensityMode, state.startTime);
   for (const ev of state.chart) spawnEvent(ev);
   state.mode = 'countin';
   musicSource = audioCtx.createBufferSource();
@@ -1023,10 +950,35 @@ function showSummary() {
 }
 
 // ---------------- Menu ----------------
+// Song-library filter state (search box + tag chips in index.html).
+let libraryQuery = '';
+let libraryTag = 'all';
+
 function buildSongCards() {
   const wrap = $('song-cards');
+  // Tag chips: All + one chip per unique tag across the loaded songs.
+  const chipsWrap = $('tag-chips');
+  const tags = [...new Set(SONGS.flatMap((s) => s.tags || []))].sort();
+  chipsWrap.innerHTML = '';
+  for (const tag of ['all', ...tags]) {
+    const chip = document.createElement('button');
+    chip.className = 'chip' + (libraryTag === tag ? ' active' : '');
+    chip.textContent = tag === 'all' ? 'All' : tag;
+    chip.addEventListener('click', () => { libraryTag = tag; buildSongCards(); });
+    chipsWrap.appendChild(chip);
+  }
+  // Filter: tag first, then every word of the search query must appear in
+  // the title, composer, performer, description or tags.
+  const q = libraryQuery.trim().toLowerCase();
+  const loaded = SONGS.filter((s) => s.title);
+  const matches = loaded.filter((song) => {
+    if (libraryTag !== 'all' && !(song.tags || []).includes(libraryTag)) return false;
+    if (!q) return true;
+    const hay = [song.title, song.composer, song.performer, song.desc, (song.tags || []).join(' ')].join(' ').toLowerCase();
+    return q.split(/\s+/).every((w) => hay.includes(w));
+  });
   wrap.innerHTML = '';
-  for (const song of SONGS) {
+  for (const song of matches) {
     const dur = fmtTime(song.duration);
     const best = getBest(song.id);
     const card = document.createElement('div');
@@ -1037,12 +989,30 @@ function buildSongCards() {
       <div class="composer">${song.composer}</div>
       <div class="meta"><span>♩ ≈${song.bpm} BPM</span><span>🎙 Real recording</span><span>⏱ ${dur}</span><span>🔥 ${song.intensity}</span></div>
       <p class="desc">${song.desc}</p>
+      <div class="tags">${(song.tags || []).map((t) => `<span>${t}</span>`).join('')}</div>
       <div class="best">${best ? '★ Best: ' + best.score.toLocaleString() + ' pts · ' + best.acc + '% · ' + best.date : 'No workout yet — set your first score!'}</div>
       <span class="play">▶ Start workout</span>`;
     card.addEventListener('click', () => startWorkout(song));
     wrap.appendChild(card);
   }
+  $('song-count').textContent = matches.length + (matches.length === 1 ? ' song' : ' songs') + (loaded.length ? ' of ' + loaded.length : '');
+  $('song-empty').classList.toggle('hidden', matches.length > 0);
 }
+// Load the whole library (all .pulse files) once, then build the cards.
+// A song that fails to load is left out and the error is shown on the menu.
+let libraryLoaded = false;
+async function loadLibrary() {
+  if (libraryLoaded) return;
+  const results = await Promise.allSettled(SONGS.map(loadSong));
+  const failed = results.filter((r) => r.status === 'rejected');
+  libraryLoaded = true;
+  buildSongCards();
+  if (failed.length) {
+    console.error('Failed to load song charts:', failed.map((r) => r.reason));
+    $('menu-error').textContent = 'Could not load ' + failed.length + ' song chart' + (failed.length > 1 ? 's' : '') + ' — check your connection and reload.';
+  }
+}
+$('song-search').addEventListener('input', (e) => { libraryQuery = e.target.value; buildSongCards(); });
 $('int-std').addEventListener('click', () => {
   state.intensityMode = 'standard';
   $('int-std').classList.add('active'); $('int-high').classList.remove('active');
@@ -1055,7 +1025,7 @@ $('btn-resume').addEventListener('click', resumeGame);
 $('btn-quit').addEventListener('click', quitToMenu);
 $('btn-again').addEventListener('click', () => { $('summary').classList.add('hidden'); startWorkout(state.song); });
 $('btn-summary-menu').addEventListener('click', quitToMenu);
-buildSongCards();
+loadLibrary();
 
 // ---------------- WebXR / VR ----------------
 async function enterVR() {
