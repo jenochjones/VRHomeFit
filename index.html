@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pulse — VR Boxing Workout</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+
+  <!-- In-game HUD (also the WebXR DOM overlay root when supported) -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-card">
+        <span class="label">SCORE</span>
+        <span id="hud-score" class="big">0</span>
+        <span id="hud-acc" class="sub">Accuracy 100%</span>
+      </div>
+      <div class="hud-center">
+        <div id="hud-song">—</div>
+        <div class="progress"><div id="hud-progress" class="fill"></div></div>
+        <div id="hud-time" class="sub">0:00 / 0:00</div>
+      </div>
+      <div class="hud-card right">
+        <span class="label">COMBO</span>
+        <span id="hud-combo" class="big">0</span>
+        <span id="hud-cal" class="sub">0 kcal</span>
+      </div>
+    </div>
+    <div id="hud-prompt"></div>
+    <div id="banner"></div>
+    <div id="toast"></div>
+  </div>
+
+  <!-- Persistent VR control: stays on screen in 2D (bottom-right) once a
+       workout starts, so you can switch into VR at any time. -->
+  <div id="vr-bar" class="hidden">
+    <button id="btn-vr-float" class="primary">Enter VR</button>
+    <button id="btn-exit-vr" class="hidden">Exit VR</button>
+    <span id="vr-status"></span>
+  </div>
+
+  <!-- Main menu -->
+  <div id="menu">
+    <h1>PULSE</h1>
+    <p class="tagline">High-cardio VR boxing, set to the classics.</p>
+    <p class="intro">
+      Punch glowing targets exactly on the beat, duck under the bars, and
+      keep your combo alive. Every workout is a real piece of public-domain
+      music, synthesized live in your browser — the targets are scheduled
+      from the same clock as the music, so every punch lands on the beat.
+    </p>
+
+    <div class="intensity">
+      <span class="label">INTENSITY</span>
+      <button id="int-std" class="seg">Standard</button>
+      <button id="int-high" class="seg active">High Cardio</button>
+    </div>
+
+    <div id="song-cards" class="songs"><!-- filled by workout.js --></div>
+
+    <div class="howto">
+      <div><b>🥊 Punch the orbs</b><span>Blue = left hand, red = right hand. Punch through the orb right as it reaches you. Arrows show the punch: straight jab, side hook, or uppercut from below.</span></div>
+      <div><b>⬇ Duck the bars</b><span>When a glowing bar sweeps toward you, duck under it — your headset (or the Space key) tracks it.</span></div>
+      <div><b>⬅ ➡ Step prompts</b><span>Side-step arrows tell you to shift left or right. Small steps, big cardio.</span></div>
+      <div><b>⏸ Pause</b><span>Grip button (or the menu button) on either controller, or P on desktop, pauses the music and the targets. Quit returns here.</span></div>
+    </div>
+
+    <div class="safety">
+      <b>Safety first</b>
+      Clear a space at least 2 m × 2 m, set your Guardian boundary, and
+      stay inside it. Warm up before you start, keep water nearby, and
+      stop if you feel dizzy, light-headed, or unwell. This is a workout —
+      listen to your body.
+    </div>
+
+    <div class="row actions">
+      <button id="btn-vr" class="primary">Enter VR (Quest 2+)</button>
+      <button id="btn-desktop">Play on Desktop</button>
+    </div>
+    <p class="muted small">
+      Desktop controls: <b>J</b> left punch &nbsp;·&nbsp; <b>K</b> right punch
+      &nbsp;·&nbsp; <b>Space</b> duck &nbsp;·&nbsp; <b>A / D</b> step left / right
+      &nbsp;·&nbsp; <b>P</b> pause. Mouse click also punches with the nearest glove.
+    </p>
+    <p id="menu-error" class="error"></p>
+  </div>
+
+  <!-- Pause overlay -->
+  <div id="pause" class="overlay hidden">
+    <h2>Paused</h2>
+    <p id="pause-info" class="muted"></p>
+    <div class="row actions">
+      <button id="btn-resume" class="primary">Resume</button>
+      <button id="btn-quit">Quit to Menu</button>
+    </div>
+  </div>
+
+  <!-- End-of-workout summary -->
+  <div id="summary" class="overlay hidden">
+    <h2 id="sum-title">Workout Complete</h2>
+    <p id="sum-song" class="tagline"></p>
+    <div id="sum-stats" class="stats"><!-- filled by workout.js --></div>
+    <p id="sum-best" class="muted"></p>
+    <div class="row actions">
+      <button id="btn-again" class="primary">Do It Again</button>
+      <button id="btn-summary-menu">Back to Menu</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="workout.js"></script>
+</body>
+</html>
