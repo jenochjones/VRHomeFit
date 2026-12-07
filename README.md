@@ -8,7 +8,7 @@ the Meta Quest Browser and play. Also playable on desktop for testing.
 
 **Hosted version (after GitHub Pages is enabled, see below):**
 
-`https://jenochjones.github.io/VRWorkout/`
+`https://jenochjones.github.io/VRHomeFit/`
 
 **On Quest 2+:**
 
@@ -56,18 +56,30 @@ Tap **Play on Desktop**, then pick a song card. Controls:
 
 ## The three songs
 
-All three are public-domain classics, and all music is **synthesized live
-in your browser with the Web Audio API** — there are no audio files to
-download, no streaming, and no copyright risk. The melodies are
-simplified arrangements of the real themes: the famous hooks are
-note-accurate, and surrounding bars are arranged in the same key and
-rhythm so the track holds together for a full workout.
+All three are **real recordings** of public-domain classics, shipped in
+the repo under `audio/` as 128 kbps MP3s (7.5 MB total) — no streaming, no
+external audio at runtime. Source: **Musopen** (musopen.org) via
+**Wikimedia Commons**. All three recordings are public domain and free to
+reuse for any purpose.
 
-| Song | BPM | Length | Scenery |
-| --- | --- | --- | --- |
-| **Can-Can** — Offenbach, *Orpheus in the Underworld* | 140 | ~2:58 | Paris at sunset: pink sky, glowing sun, Eiffel-tower silhouette, string lights |
-| **William Tell Overture — Finale** — Rossini | 152 | ~2:44 | Alpine sunrise: snow-capped mountains, pines, a lake, clouds, circling birds |
-| **Symphony No. 5, 1st Movement** — Beethoven | 120 | ~2:56 | Dramatic concert hall in a storm: gold spotlights, organ pipes, lightning |
+| Song | Recording / performer | Licence | Trim | Length | Tempo (measured) | Scenery |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Can-Can** — Offenbach, *Orpheus in the Underworld* | Musopen recording | Public domain | Whole file, kept as a short sprint (no loop — looping would repeat the finale) | 1:47 | ≈185 BPM (gallop pulse) | Paris at sunset |
+| **William Tell Overture — Finale** — Rossini | U.S. Marine Band, 2000 | U.S. government work — public domain | Finale only, 7:30 → end of the full overture | 3:32 | 152 BPM | Alpine sunrise |
+| **Symphony No. 5, 1st Movement** — Beethoven | Skidmore College Orchestra, via Musopen | Released into the public domain by the orchestra | Opening 0:00 → 2:32.5, faded out | 2:32 | ≈81 BPM (conducted pulse) | Storm-lit concert hall |
+
+Source files (Wikimedia Commons):
+
+* Can-Can: `Offenbach_-_Orpheus_in_the_Underworld_-_Overture,_Can_Can_section.ogg`
+  — https://commons.wikimedia.org/wiki/File:Offenbach_-_Orpheus_in_the_Underworld_-_Overture,_Can_Can_section.ogg
+* William Tell: `Gioachino_Rossini,_William_Tell_Overture_(military_band_version,_2000).ogg`
+  — https://commons.wikimedia.org/wiki/File:Gioachino_Rossini,_William_Tell_Overture_(military_band_version,_2000).ogg
+* Beethoven 5: `Ludwig_van_Beethoven_-_symphony_no._5_in_c_minor,_op._67_-_i._allegro_con_brio.ogg`
+  — https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_symphony_no._5_in_c_minor,_op._67_-_i._allegro_con_brio.ogg
+
+All three files were loudness-normalised to −16 LUFS (so the quieter
+Marine Band recording is as loud as the others) and re-encoded at
+128 kbps with short fade-ins/outs at the trim points.
 
 Why these three? They are instantly recognizable, they are in the public
 domain, and their rhythms are made for boxing: the Can-Can gallop and the
@@ -77,25 +89,62 @@ own scenery, so the world changes with the music.
 
 ## How beat sync works
 
-One `AudioContext` clock is the master clock for everything. The music
-scheduler (lead, bass, kick/snare/hats) and the punch chart both read it:
+Real orchestral recordings do **not** have a perfectly steady BPM — there
+is rubato, and Beethoven's opening has fermatas — so there is no fixed
+beat grid to reuse. Instead, each trimmed recording was analysed with
+**librosa's beat tracker** (`librosa.beat.beat_track`), and the detected
+beat times were embedded in the song's `beats` array in `workout.js`
+(seconds from the start of the audio file). The punch chart is generated
+from those detected beats, and the recording is played with an
+`AudioBufferSourceNode` on the same `AudioContext` clock as the chart:
 
-* A target's hit time is `songStartTime + beat × secondsPerBeat`.
-* It spawns `travelTime` (≈1.6–2.0 s, faster at higher BPM) early and
-  flies down the track so it arrives in the hit zone exactly on its beat.
-* The chart is generated from the song's beat grid **before** the song
-  starts, with a fixed seed per song, so the chart is the same every run.
-* Pausing suspends the audio clock and shifts the chart by the paused
-  duration, so music and targets can never drift apart.
+* A target's hit time is `songStartTime + beatTime` (a detected beat, or
+  a half-beat midpoint between two detected beats for bursts).
+* It spawns `travel` seconds early (≈1.5 s for Can-Can, 1.8 s for William
+  Tell, 2.0 s for Beethoven — about 4.5 beats ahead) and flies down the
+  track so it arrives in the hit zone exactly on a real beat.
+* Pausing suspends the `AudioContext`, freezing music and chart together,
+  so they can never drift apart. The punch whoosh and count-in ticks are
+  still synthesized — only the music is a recording.
+* Punch density is set as punches-per-second, so the fast Can-Can
+  (0.33 s beats) does not get an impossible density while the slower
+  Beethoven (0.74 s beats) still feels full.
 
-The world breathes with the music too: the floor rings pulse on every
-beat, the lights swell, and particles drift.
+Measured beat maps (from the shipped files, verified after trimming and
+normalising):
+
+| Song | Beats detected | Median beat | Tempo range (p10–p90 of beat spacing) |
+| --- | --- | --- | --- |
+| Can-Can | 318 | 0.325 s | 0.302–0.348 s — very steady |
+| William Tell | 507 | 0.395 s | 0.372–0.418 s — very steady |
+| Beethoven 5 | 202 | 0.743 s | 0.697–0.789 s — steady to 2:32 |
+
+**Beethoven caveat, read this before trusting the grid:** the beat tracker
+locks onto a steady 0.74 s conducted pulse from the first beat (0.88 s)
+through 2:32, interpolating through the held notes of the opening
+fermatas — so punches land on the pulse *underneath* the motif, which is
+what a boxer feels. After ~2:32 the tracker loses lock entirely (0 beats
+detected in the last 28 s of the full first movement, in a quiet, rubato
+passage), so the track is trimmed and faded out at 2:32.5 rather than
+shipping a guessed grid for that passage.
+
+One more honesty note: comparing beat-tracker runs on the pre- and
+post-normalisation encodings, William Tell's grid agrees to within
+0.02 s almost everywhere, but in three short passages (≈95 s, ≈122–127 s,
+≈140–141 s in the trimmed file) the two runs differ by up to 0.21 s —
+about half a beat. Targets there may land up to ~0.2 s off the true
+downbeat: still inside the Good window (±0.25 s), but Perfects will be
+harder to earn in those few seconds. The Can-Can and Beethoven grids
+agree to within 0.02 s everywhere.
 
 ## Files
 
 * `index.html` — menu, song cards, HUD, pause/summary overlays.
-* `workout.js` — the whole game: music engine, chart generator, Three.js
-  + WebXR scene, scenery themes, scoring, desktop controls.
+* `workout.js` — the whole game: audio loading, chart generator (from the
+  detected `beats` arrays), Three.js + WebXR scene, scenery themes,
+  scoring, desktop controls.
+* `audio/` — the three real recordings: `cancan.mp3` (1.7 MB),
+  `beethoven5.mp3` (2.4 MB), `williamtell.mp3` (3.3 MB), all 128 kbps.
 * `style.css` — menu and HUD styling.
 * `.nojekyll` — lets GitHub Pages serve the files as-is.
 
@@ -106,7 +155,7 @@ This repo is static, so Pages can serve it directly:
 1. On GitHub, go to **Settings → Pages**.
 2. Under **Build and deployment → Source**, choose **Deploy from a branch**.
 3. Choose branch `main`, folder `/ (root)` — the site appears at
-   `https://jenochjones.github.io/VRWorkout/`.
+   `https://jenochjones.github.io/VRHomeFit/`.
 
 ## Local testing
 
@@ -122,33 +171,49 @@ the hosted GitHub Pages URL is the recommended way to play on Quest.
 ## How to add a new workout / song
 
 Adding a song is adding **one entry** to the `SONGS` array in
-`workout.js`. Everything else — music, chart, scenery, scoring, summary,
-best-score tracking — reads from it:
+`workout.js` plus its MP3 in `audio/`. Everything else — chart, scenery,
+scoring, summary, best-score tracking — reads from it:
 
 ```js
 {
   id: 'my-song',                 // unique, used for the best-score key
   title: 'My Song',
   composer: 'Composer — Work',
-  bpm: 130,                      // drives beat grid, drums, target speed
+  performer: 'Performer — licence note',
+  file: 'audio/my-song.mp3',     // 128 kbps MP3 in audio/
+  duration: 180.0,               // seconds (ffprobe the trimmed file)
+  bpm: 130,                      // measured average BPM (cosmetic: count-in
+                                 // + floor pulse; the chart uses `beats`)
   seed: 1309,                    // fixed seed → same chart every run
   theme: 'paris',                // 'paris' | 'alps' | 'concert'
   swatch: 'linear-gradient(...)',// song-card accent
   intensity: 'High',
   desc: 'One-line description for the card.',
-  bars: {                        // 4-beat melody patterns, ['Note', beats]
-    A: [['C5', 0.5], ['D5', 0.5], /* ... sums to 4 beats ... */],
-    B: [/* ... */],
-  },
-  bassBars: {                    // 4-beat bass patterns, one per key used
-    C: [['C3', 1], ['G2', 1], ['C3', 1], ['G2', 1]],
-  },
-  sections: [                    // seq = bar keys, repeats = loops,
-    { seq: ['A', 'B'], repeats: 2, intensity: 0.5, bass: 'C', name: 'Warm-up' },
-    // intensity 0..1 drives chart density and drum energy
-  ],
+  beats: [0.42, 0.89, 1.36, ...] // detected beat times, seconds from audio
+                                 // start — see below for how to make these
 }
 ```
+
+To make a beat map for a new track:
+
+1. Trim the recording to workout length with ffmpeg (128 kbps, fades at
+   the cut points, loudness-normalise to −16 LUFS so it matches the
+   others).
+2. Run librosa's beat tracker on the **trimmed** file and check the result
+   before shipping it:
+   ```python
+   import librosa, numpy as np
+   y, sr = librosa.load('my-song.mp3', sr=22050, mono=True)
+   tempo, beats = librosa.beat.beat_track(y=y, sr=sr, units='time', start_bpm=130)
+   ib = np.diff(beats)
+   print('tempo', tempo, 'beats', len(beats),
+         'IBI median', np.median(ib), 'p10/p90', np.percentile(ib, 10), np.percentile(ib, 90))
+   ```
+   The beat count should cover the whole track (no long gap with zero
+   beats), and the p10–p90 inter-beat range should be tight — if the
+   tracker loses lock part-way (like Beethoven after 2:32), trim the track
+   to the steady section instead of shipping a guessed grid.
+3. Paste the beat times into the song's `beats` array.
 
 To add a **new scenery theme**, write a `build<Theme>()` function next to
 `buildParis()` / `buildAlps()` / `buildConcert()` in `workout.js`, add it
@@ -159,10 +224,13 @@ To add a **new workout type** (e.g. squats, knee strikes), add a new event
 
 ## Known limits / next steps
 
-* Melodies are simplified arrangements, not full scores — the famous hooks
-  are exact, the rest is arranged to fit a ~3-minute workout.
+* Beat maps are detected, not hand-annotated — see the Beethoven caveat
+  and the William Tell note above. If a passage feels off-beat, the beat
+  map for that passage is the first suspect, not the game code.
+* The Can-Can is a 1:47 sprint by design (the source file is only that
+  long); the other two tracks are 2:32 and 3:32.
 * Desktop mode is for testing the chart and music; real punch detection
   (controller velocity + proximity) only runs in VR.
-* Ideas for later: more songs (add one `SONGS` entry each), more workout
-  types (squats, knee strikes, speed-bag rounds), per-song leaderboards,
-  and a warm-up track.
+* Ideas for later: more songs (add one `SONGS` entry + MP3 each), more
+  workout types (squats, knee strikes, speed-bag rounds), per-song
+  leaderboards, and a warm-up track.
