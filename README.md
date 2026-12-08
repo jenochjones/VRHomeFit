@@ -16,14 +16,31 @@ is no desktop mode.
 1. Open the link above in the Meta Quest Browser. The page shows only
    one thing: a big round Enter VR button (headset icon). Tap it and
    allow VR.
-2. The song library appears **inside VR** — one card per song, title +
-   colour swatch + play symbol. Tap a card to start that workout. The
-   flame toggle at the top sets intensity: one lit flame = Standard,
-   three lit flames = High Cardio (the default).
+2. The song library appears **inside VR** as three 3D panels floating
+   in front of you — one per song, title + colour swatch + play symbol.
+   Point a controller at a panel (a laser line shows where you are
+   aiming) and pull the trigger to start that workout. Below the cards
+   are two small panels: flames for intensity (one lit flame =
+   Standard, three lit flames = High Cardio, the default) and a power
+   symbol to exit VR.
 3. A 4-beat count-in ticks, then the targets start flying.
 4. Quitting a workout returns to the in-VR library. Ending the VR
-   session (or the ⏻ button in the library) returns to the landing
+   session (or the power panel in the library) returns to the landing
    page with only the Enter VR button.
+
+### Why all in-VR UI is 3D
+
+Quest Browser does not draw DOM inside an immersive-vr session — the
+WebXR DOM Overlay API is for handheld phone AR, not headsets. An
+earlier version put the library, HUD, pause and summary in a DOM
+overlay, and the library was invisible in the headset even though the
+3D scenery rendered fine. So every in-VR UI element is now a mesh in
+the Three.js scene: library panels, pause and summary panels, the
+score/combo HUD panel, and a banner plane (attached to the camera) for
+the count-in numbers, GO!, and hit feedback (★ / ✓ / ✕). The panels
+sit fixed in the world in front of where you start — they never follow
+your head. Selection is laser + trigger; the panel under the laser
+grows slightly when hovered.
 
 The UI has no words on it — colour (blue = left hand, red = right
 hand), shapes, arrows and symbols do the explaining. The only text the
@@ -44,14 +61,16 @@ app ever shows is a short error message if VR or a song fails to load.
 * **Rest gaps.** Every 32 beats there is a 4-beat breather. Intensity
   ramps up through each song — the finale is the hardest part.
 * **Pause.** Grip button (or menu button) on either controller. Music
-  and targets freeze together and resume in sync. (P / Esc also pause,
-  for testing.)
+  and targets freeze together and resume in sync. A 3D pause panel
+  appears with two buttons: ▶ resume and ▦ back to the library.
+  (P / Esc also pause, for testing.)
 * **Cool-down.** After the song ends, a 30-second cool-down with slow
   music, then your summary.
-* **Summary.** Icons + numbers only: ★ score, ✓ accuracy, ⛓ max combo,
-  ◎ punches landed, ★ Perfect count, 🔥 calories. A ★ at the top means
-  a new personal best. Your best score per song is saved on the device
-  (localStorage).
+* **Summary.** A 3D panel, icons + numbers only: ★ score, ✓ accuracy,
+  × max combo, ◎ punches landed, ★ Perfect count, 🔥 calories. A ★ at
+  the top means a new personal best. Two buttons below it: ↻ do it
+  again and ▦ back to the library. Your best score per song is saved
+  on the device (localStorage).
 
 ## Scale
 
@@ -150,24 +169,29 @@ agree to within 0.02 s everywhere.
 ## Files
 
 * `index.html` — VR-first flow: 2D landing with only the Enter VR
-  button, and the WebXR DOM overlay root (`#overlay`) holding the
-  in-VR song library, HUD, pause and summary overlays. Script loads as
-  `workout.js?v=vrui1`.
+  button. There is no DOM library, HUD, pause or summary — Quest
+  Browser does not draw DOM in immersive VR, so all of that is 3D in
+  `workout.js`. Script loads as `workout.js?v=vr3d1`.
 * `workout.js` — the whole game: `.pulse` parser, audio loading, Three.js
-  + WebXR scene, scenery themes, scoring. No embedded beat maps or
-  chart generator — those live in `charts/`.
+  + WebXR scene, scenery themes, scoring, and the 3D world-space UI
+  (song-library panels, laser selection, pause/summary panels, banner).
+  No embedded beat maps or chart generator — those live in `charts/`.
 * `charts/` — one `.pulse` notation file per song (`cancan.pulse`,
   `williamtell.pulse`, `beethoven5.pulse`), plus a short `charts/README.md`.
   Each file holds the song's metadata, its detected beat times, and its
   punch chart in human-readable bar.beat notation.
 * `tools/` — `generate-notation.mjs` (the one-time migration that turned
-  the old seeded-RNG charts into the three `.pulse` files) and
+  the old seeded-RNG charts into the three `.pulse` files),
   `smoke-test.mjs` (parses every `.pulse` file with the shipped parser
   and checks beats, counts and round-trips — run with
-  `node tools/smoke-test.mjs`).
+  `node tools/smoke-test.mjs`), and `headless-test.mjs` (loads the app
+  in Node with a stubbed browser + WebGL renderer and drives the whole
+  3D-UI flow — library, laser select, count-in, pause/resume, summary,
+  quit, intensity toggle — run with `node tools/headless-test.mjs`).
 * `audio/` — the three real recordings: `cancan.mp3` (1.7 MB),
   `beethoven5.mp3` (2.4 MB), `williamtell.mp3` (3.3 MB), all 128 kbps.
-* `style.css` — menu, song library, and HUD styling.
+* `style.css` — 2D landing-page styling only (the Enter VR button).
+  All in-VR UI is drawn in 3D by `workout.js`.
 * `.nojekyll` — lets GitHub Pages serve the files as-is.
 
 ## GitHub Pages setup

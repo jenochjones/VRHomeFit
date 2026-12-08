@@ -1,7 +1,13 @@
 // ---------------------------------------------------------------------------
 // Pulse — VR Boxing Workout. High-cardio, Supernatural-style boxing for
-// Meta Quest 2+ (WebXR) and desktop. No build step, no server: static files
+// Meta Quest 2+ (WebXR). No build step, no server: static files
 // for GitHub Pages. Three.js 0.160 via CDN importmap.
+//
+// ALL IN-VR UI IS 3D: Quest Browser does not draw DOM inside an
+// immersive-vr session (the WebXR DOM Overlay API is for handheld phone
+// AR), so the song library, pause/summary panels, HUD and feedback
+// banner are meshes in the Three.js scene, selected with a controller
+// laser + trigger. The 2D page shows only the Enter VR button.
 //
 // MUSIC — REAL RECORDINGS, NOT SYNTH
 //   Each song is a real public-domain recording (Musopen / Wikimedia
@@ -533,7 +539,7 @@ buildScenery('paris'); // menu backdrop
 
 // ---------------- 3D HUD ----------------
 // A floating panel in the scene (score, combo, progress) so the player
-// never has to look away from the targets in VR. Same state as the DOM HUD.
+// never has to look away from the targets in VR.
 const hudCanvas = document.createElement('canvas');
 hudCanvas.width = 1024; hudCanvas.height = 256;
 const hudCtx = hudCanvas.getContext('2d');
@@ -563,7 +569,7 @@ function drawHud3d(now) {
   c.fillStyle = state.combo >= 10 ? '#ffd166' : '#38e1ff';
   c.fillText('×' + state.combo, 140, 150);
   const total = state.songDuration || 1;
-  const elapsed = state.mode === 'playing' || state.mode === 'cooldown'
+  const elapsed = state.mode === 'playing' || state.mode === 'cooldown' || state.mode === 'paused' || state.mode === 'countin'
     ? clamp((audioCtx ? audioCtx.currentTime : 0) - state.startTime, 0, total) : 0;
   c.fillStyle = 'rgba(255,255,255,0.25)';
   c.beginPath(); c.roundRect(40, 200, 944, 22, 11); c.fill();
@@ -572,6 +578,370 @@ function drawHud3d(now) {
   c.fillStyle = '#fff'; c.textAlign = 'right'; c.font = '700 40px system-ui, sans-serif';
   c.fillText(fmtTime(elapsed) + ' / ' + fmtTime(total), 984, 70);
   hudTex.needsUpdate = true;
+}
+
+// ---------------- 3D world-space UI ----------------
+// Quest Browser does not draw DOM inside an immersive-vr session (the
+// WebXR DOM Overlay API is for handheld phone AR), so every in-VR UI
+// element is a 3D object in the scene: song-library panels, pause and
+// summary panels, and a banner plane for count-in / hit feedback. The
+// player points at panels with a laser from each controller and pulls
+// the trigger (selectstart) to activate them. Panels are fixed in the
+// world in front of the player's starting position — they never follow
+// the head, which would cause motion sickness.
+
+function makeCanvas(w, h) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  return { canvas, ctx: canvas.getContext('2d'), tex: new THREE.CanvasTexture(canvas) };
+}
+function roundRectPath(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+function parseSwatch(swatch) {
+  // "linear-gradient(90deg,#ff7ab8,#ffb347,#7b5cff)" -> ['#ff7ab8', ...]
+  const m = swatch.match(/#[0-9a-fA-F]{3,8}/g);
+  return m && m.length ? m : ['#38e1ff', '#ff5d8f'];
+}
+function drawFlame(c, x, y, s, color) {
+  // Flame silhouette in a 24x24 box, top-left at (x, y), height s px.
+  c.save();
+  c.translate(x, y);
+  c.scale(s / 24, s / 24);
+  c.beginPath();
+  c.moveTo(12, 1);
+  c.bezierCurveTo(12, 1, 4, 8, 4, 13.5);
+  c.bezierCurveTo(4, 18.5, 7.5, 22, 12, 22);
+  c.bezierCurveTo(16.5, 22, 20, 18.5, 20, 13.5);
+  c.bezierCurveTo(20, 8, 12, 1, 12, 1);
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+  c.restore();
+}
+function drawPower(c, x, y, r, color) {
+  c.save();
+  c.strokeStyle = color; c.lineWidth = r * 0.22; c.lineCap = 'round';
+  c.beginPath(); c.arc(x, y, r, -Math.PI * 0.35, Math.PI * 1.35); c.stroke();
+  c.beginPath(); c.moveTo(x, y - r * 1.25); c.lineTo(x, y + r * 0.2); c.stroke();
+  c.restore();
+}
+function drawPlayTriangle(c, x, y, s, color) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(x - s * 0.35, y - s * 0.5);
+  c.lineTo(x + s * 0.55, y);
+  c.lineTo(x - s * 0.35, y + s * 0.5);
+  c.closePath(); c.fill();
+}
+function wrapTitle(c, text, maxWidth) {
+  // Split a long title into up to 2 lines that fit maxWidth.
+  const words = text.split(' ');
+  const lines = [''];
+  for (const w of words) {
+    const test = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w;
+    if (c.measureText(test).width > maxWidth && lines[lines.length - 1]) lines.push(w);
+    else lines[lines.length - 1] = test;
+  }
+  return lines.slice(0, 2);
+}
+function makePanelMesh(w, h, tex) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })
+  );
+  mesh.userData.baseScale = 1;
+  return mesh;
+}
+// Every clickable 3D panel/button, with userData.action = { type, ... }.
+// Raycast targets for the controller lasers.
+const uiClickables = [];
+
+// ----- Song library: three panels side by side, ~2 m ahead -----
+const libraryGroup = new THREE.Group();
+libraryGroup.visible = false;
+scene.add(libraryGroup);
+let intensityCanvas = null;
+function drawIntensityPanel() {
+  if (!intensityCanvas) return;
+  const { ctx, tex } = intensityCanvas;
+  ctx.clearRect(0, 0, 352, 144);
+  roundRectPath(ctx, 4, 4, 344, 136, 32);
+  ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fill();
+  const high = state.intensityMode === 'high';
+  const n = high ? 3 : 1;
+  const startX = 76 + (3 - n) * 40;
+  for (let i = 0; i < 3; i++) {
+    drawFlame(ctx, startX + i * 80, 36, 72, i < n ? '#ff9e3d' : 'rgba(255,255,255,0.25)');
+  }
+  tex.needsUpdate = true;
+}
+function buildLibrary3d() {
+  // Clear previous panels (and their raycast entries).
+  while (libraryGroup.children.length) {
+    const child = libraryGroup.children.pop();
+    child.traverse?.((o) => { if (o.material?.map) o.material.map.dispose?.(); o.geometry?.dispose?.(); });
+    const i = uiClickables.indexOf(child);
+    if (i >= 0) uiClickables.splice(i, 1);
+  }
+  intensityCanvas = null;
+  const loaded = SONGS.filter((s) => s.title);
+  const xs = [-1.2, 0, 1.2];
+  loaded.forEach((song, i) => {
+    const { ctx, tex } = makeCanvas(704, 384);
+    const colors = parseSwatch(song.swatch);
+    const grad = ctx.createLinearGradient(0, 0, 704, 0);
+    colors.forEach((col, k) => grad.addColorStop(k / Math.max(1, colors.length - 1), col));
+    roundRectPath(ctx, 4, 4, 696, 376, 36); ctx.fillStyle = grad; ctx.fill();
+    roundRectPath(ctx, 4, 4, 696, 376, 36); ctx.fillStyle = 'rgba(6,8,20,0.28)'; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 72px system-ui, sans-serif';
+    const lines = wrapTitle(ctx, song.title, 620);
+    const startY = lines.length === 1 ? 150 : 118;
+    lines.forEach((ln, k) => ctx.fillText(ln, 352, startY + k * 80));
+    drawPlayTriangle(ctx, 352, 302, 90, '#ffffff');
+    tex.needsUpdate = true;
+    const mesh = makePanelMesh(1.1, 0.6, tex);
+    mesh.position.set(xs[i % 3], 1.6, -2.0);
+    mesh.userData.action = { type: 'song', song };
+    libraryGroup.add(mesh);
+    uiClickables.push(mesh);
+  });
+  // Intensity toggle panel (flames: 1 = Standard, 3 = High) below the cards.
+  const ic = makeCanvas(352, 144);
+  intensityCanvas = ic;
+  const imesh = makePanelMesh(0.55, 0.22, ic.tex);
+  imesh.position.set(-0.4, 1.08, -2.0);
+  imesh.userData.action = { type: 'intensity' };
+  libraryGroup.add(imesh); uiClickables.push(imesh);
+  drawIntensityPanel();
+  // Exit-VR panel (power symbol) next to it.
+  const ec = makeCanvas(144, 144);
+  roundRectPath(ec.ctx, 4, 4, 136, 136, 32); ec.ctx.fillStyle = 'rgba(255,255,255,0.10)'; ec.ctx.fill();
+  drawPower(ec.ctx, 72, 72, 42, '#ffffff');
+  ec.tex.needsUpdate = true;
+  const emesh = makePanelMesh(0.22, 0.22, ec.tex);
+  emesh.position.set(0.4, 1.08, -2.0);
+  emesh.userData.action = { type: 'exit' };
+  libraryGroup.add(emesh); uiClickables.push(emesh);
+}
+
+// ----- Pause panel: pause bars + resume / library buttons -----
+const pauseGroup = new THREE.Group();
+pauseGroup.visible = false;
+scene.add(pauseGroup);
+function buildPause3d() {
+  const pc = makeCanvas(576, 288);
+  roundRectPath(pc.ctx, 4, 4, 568, 280, 32); pc.ctx.fillStyle = 'rgba(6,8,20,0.85)'; pc.ctx.fill();
+  pc.ctx.fillStyle = '#ffd166';
+  pc.ctx.fillRect(218, 74, 56, 140); pc.ctx.fillRect(302, 74, 56, 140);
+  pc.tex.needsUpdate = true;
+  const panel = makePanelMesh(0.9, 0.45, pc.tex);
+  panel.position.set(0, 1.75, -1.8);
+  pauseGroup.add(panel);
+  const rc = makeCanvas(192, 192);
+  roundRectPath(rc.ctx, 4, 4, 184, 184, 40); rc.ctx.fillStyle = 'rgba(255,255,255,0.12)'; rc.ctx.fill();
+  drawPlayTriangle(rc.ctx, 96, 96, 90, '#ffffff');
+  rc.tex.needsUpdate = true;
+  const rbtn = makePanelMesh(0.3, 0.3, rc.tex);
+  rbtn.position.set(-0.22, 1.28, -1.8);
+  rbtn.userData.action = { type: 'resume' };
+  pauseGroup.add(rbtn); uiClickables.push(rbtn);
+  const gc = makeCanvas(192, 192);
+  roundRectPath(gc.ctx, 4, 4, 184, 184, 40); gc.ctx.fillStyle = 'rgba(255,255,255,0.12)'; gc.ctx.fill();
+  gc.ctx.fillStyle = '#fff';
+  for (const [x, y] of [[52, 52], [104, 52], [52, 104], [104, 104]]) {
+    roundRectPath(gc.ctx, x, y, 36, 36, 8); gc.ctx.fill();
+  }
+  gc.tex.needsUpdate = true;
+  const gbtn = makePanelMesh(0.3, 0.3, gc.tex);
+  gbtn.position.set(0.22, 1.28, -1.8);
+  gbtn.userData.action = { type: 'library' };
+  pauseGroup.add(gbtn); uiClickables.push(gbtn);
+}
+buildPause3d();
+
+// ----- Summary panel: icons + numbers + again / library buttons -----
+const summaryGroup = new THREE.Group();
+summaryGroup.visible = false;
+scene.add(summaryGroup);
+let summaryCanvas = null;
+function drawSummary3d(result, isNewBest) {
+  const { ctx, tex } = summaryCanvas;
+  const W = 896, H = 576;
+  ctx.clearRect(0, 0, W, H);
+  roundRectPath(ctx, 4, 4, W - 8, H - 8, 36);
+  ctx.fillStyle = 'rgba(6,8,20,0.88)'; ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '110px system-ui, sans-serif';
+  ctx.fillText(isNewBest ? '★' : '✓', W / 2, 88);
+  // Six stats in two columns: score, accuracy, combo, punches, perfect, calories.
+  const cells = [
+    { icon: '★', value: result.score.toLocaleString(), color: '#ffd166' },
+    { icon: '✓', value: result.acc + '%', color: '#ffffff' },
+    { icon: '×', value: String(result.maxCombo), color: '#38e1ff' },
+    { icon: '◎', value: String(result.punches), color: '#ffffff' },
+    { icon: '★', value: String(result.perfect), color: '#ffd166' },
+    { icon: 'flame', value: String(result.calories), color: '#ff9e3d' },
+  ];
+  ctx.font = '900 62px system-ui, sans-serif';
+  cells.forEach((cell, i) => {
+    const cx = i % 2 === 0 ? 250 : 646;
+    const cy = 205 + Math.floor(i / 2) * 115;
+    if (cell.icon === 'flame') {
+      drawFlame(ctx, cx - 108, cy - 31, 62, cell.color);
+    } else {
+      ctx.fillStyle = cell.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(cell.icon, cx - 78, cy);
+    }
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'left';
+    ctx.fillText(cell.value, cx - 40, cy);
+  });
+  tex.needsUpdate = true;
+}
+function buildSummary3d() {
+  const sc = makeCanvas(896, 576);
+  summaryCanvas = sc;
+  const panel = makePanelMesh(1.4, 0.9, sc.tex);
+  panel.position.set(0, 1.7, -1.9);
+  summaryGroup.add(panel);
+  const ac = makeCanvas(192, 192);
+  roundRectPath(ac.ctx, 4, 4, 184, 184, 40); ac.ctx.fillStyle = 'rgba(255,255,255,0.12)'; ac.ctx.fill();
+  ac.ctx.fillStyle = '#fff'; ac.ctx.font = '120px system-ui, sans-serif';
+  ac.ctx.textAlign = 'center'; ac.ctx.textBaseline = 'middle';
+  ac.ctx.fillText('↻', 96, 100);
+  ac.tex.needsUpdate = true;
+  const abtn = makePanelMesh(0.3, 0.3, ac.tex);
+  abtn.position.set(-0.22, 1.05, -1.9);
+  abtn.userData.action = { type: 'again' };
+  summaryGroup.add(abtn); uiClickables.push(abtn);
+  const gc = makeCanvas(192, 192);
+  roundRectPath(gc.ctx, 4, 4, 184, 184, 40); gc.ctx.fillStyle = 'rgba(255,255,255,0.12)'; gc.ctx.fill();
+  gc.ctx.fillStyle = '#fff';
+  for (const [x, y] of [[52, 52], [104, 52], [52, 104], [104, 104]]) {
+    roundRectPath(gc.ctx, x, y, 36, 36, 8); gc.ctx.fill();
+  }
+  gc.tex.needsUpdate = true;
+  const gbtn = makePanelMesh(0.3, 0.3, gc.tex);
+  gbtn.position.set(0.22, 1.05, -1.9);
+  gbtn.userData.action = { type: 'library' };
+  summaryGroup.add(gbtn); uiClickables.push(gbtn);
+}
+buildSummary3d();
+
+// ----- Banner plane: count-in numbers, GO!, hit feedback, errors -----
+// Attached to the camera so it stays in view; redrawn by showBanner() /
+// showToast(). Hidden again by a timer after each message.
+const bannerCanvas = makeCanvas(896, 448);
+const bannerMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.4, 0.7),
+  new THREE.MeshBasicMaterial({ map: bannerCanvas.tex, transparent: true, depthWrite: false })
+);
+bannerMesh.position.set(0, 0.35, -2.0);
+bannerMesh.visible = false;
+camera.add(bannerMesh);
+let bannerTimer = null;
+function drawBanner3d(text) {
+  const { ctx, tex } = bannerCanvas;
+  ctx.clearRect(0, 0, 896, 448);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 24;
+  if (text.length <= 2) {
+    ctx.font = '900 260px system-ui, sans-serif';
+    ctx.fillText(text, 448, 224);
+  } else if (text.length <= 8) {
+    ctx.font = '900 150px system-ui, sans-serif';
+    ctx.fillText(text, 448, 224);
+  } else {
+    // Longer message (error case only): two small lines.
+    ctx.font = '900 58px system-ui, sans-serif';
+    const words = text.split(' ');
+    const lines = [''];
+    for (const w of words) {
+      const test = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w;
+      if (ctx.measureText(test).width > 820 && lines[lines.length - 1]) lines.push(w);
+      else lines[lines.length - 1] = test;
+    }
+    lines.slice(0, 2).forEach((ln, k) => ctx.fillText(ln, 448, 190 + k * 72));
+  }
+  ctx.shadowBlur = 0;
+  tex.needsUpdate = true;
+  bannerMesh.visible = true;
+}
+function showBanner3d(text, ms = 1200) {
+  drawBanner3d(text);
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => { bannerMesh.visible = false; }, ms);
+}
+
+// ----- Visibility + laser selection -----
+// One sync per frame (in animate): which 3D UI is visible depends only on
+// mode + inVR, so there is no per-transition bookkeeping to get wrong.
+const raycaster = new THREE.Raycaster();
+const _rayOrigin = new THREE.Vector3();
+const _rayDir = new THREE.Vector3();
+const _rotMat = new THREE.Matrix4();
+let hoveredUi = null;
+function uiPanelsVisible() {
+  return libraryGroup.visible || pauseGroup.visible || summaryGroup.visible;
+}
+function sync3dUi() {
+  libraryGroup.visible = state.mode === 'menu' && state.inVR;
+  pauseGroup.visible = state.mode === 'paused';
+  summaryGroup.visible = state.mode === 'summary';
+  hud3d.visible = ['countin', 'playing', 'paused', 'cooldown'].includes(state.mode);
+  const showLaser = uiPanelsVisible();
+  for (const c of controllers) {
+    if (c.userData.laser) c.userData.laser.visible = showLaser;
+  }
+}
+function raycastUi(controller) {
+  _rotMat.extractRotation(controller.matrixWorld);
+  _rayOrigin.setFromMatrixPosition(controller.matrixWorld);
+  _rayDir.set(0, 0, -1).applyMatrix4(_rotMat);
+  raycaster.set(_rayOrigin, _rayDir);
+  raycaster.far = 6;
+  const targets = uiClickables.filter((m) => m.visible && m.parent.visible);
+  const hits = raycaster.intersectObjects(targets, false);
+  return hits.length ? hits[0].object : null;
+}
+function updateUiHover() {
+  let hovered = null;
+  if (uiPanelsVisible()) {
+    for (const c of controllers) {
+      hovered = raycastUi(c);
+      if (hovered) break;
+    }
+  }
+  if (hovered !== hoveredUi) {
+    if (hoveredUi) hoveredUi.scale.setScalar(hoveredUi.userData.baseScale || 1);
+    hoveredUi = hovered;
+    if (hoveredUi) hoveredUi.scale.setScalar(1.07);
+  }
+}
+function handleUiSelect(controller) {
+  const target = raycastUi(controller);
+  if (!target || !target.userData.action) return;
+  const a = target.userData.action;
+  pulseHaptic(controller.userData.hand, 0.5, 40);
+  if (a.type === 'song') startWorkout(a.song);
+  else if (a.type === 'intensity') {
+    state.intensityMode = state.intensityMode === 'high' ? 'standard' : 'high';
+    drawIntensityPanel();
+  } else if (a.type === 'exit') exitVR();
+  else if (a.type === 'resume') resumeGame();
+  else if (a.type === 'library') quitToMenu();
+  else if (a.type === 'again') startWorkout(state.song);
 }
 
 // ---------------- Targets & obstacles ----------------
@@ -668,6 +1038,9 @@ function makeGlove(hand) {
   g.add(cuff);
   return g;
 }
+const laserGeo = new THREE.BufferGeometry().setFromPoints([
+  new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -3),
+]);
 for (const i of [0, 1]) {
   const c = renderer.xr.getController(i);
   const hand = i === 0 ? 'L' : 'R';
@@ -675,9 +1048,18 @@ for (const i of [0, 1]) {
   const glove = makeGlove(hand);
   c.add(glove);
   gloveMeshes[hand] = glove;
+  // Laser pointer for the 3D UI panels (visible only while a panel is up).
+  const laser = new THREE.Line(laserGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }));
+  laser.visible = false;
+  c.add(laser);
+  c.userData.laser = laser;
   c.addEventListener('connected', (e) => { ctrlState[hand].gamepad = e.data.gamepad; });
   c.addEventListener('squeezestart', () => { if (state.mode === 'playing') pauseGame(); });
-  c.addEventListener('selectstart', () => { if (state.mode === 'playing') tryPunch(hand, 3); });
+  c.addEventListener('selectstart', () => {
+    // Trigger: activate a 3D UI panel if one is up, otherwise punch.
+    if (uiPanelsVisible()) { handleUiSelect(c); return; }
+    if (state.mode === 'playing') tryPunch(hand, 3);
+  });
   controllers.push(c);
   rig.add(c);
 }
@@ -721,7 +1103,7 @@ function registerMiss(ev) {
   ev.mesh = null;
   updateHud();
 }
-// Punch attempt from a controller (VR) or a key/click (desktop).
+// Punch attempt from a controller (VR).
 // Finds the nearest unjudged target for that hand inside the hit window
 // and judges it by timing error.
 function tryPunch(hand, power) {
@@ -736,25 +1118,17 @@ function tryPunch(hand, power) {
   if (best && bestErr <= GOOD_WIN) addHit(best, now - best.time, power ?? 5);
 }
 function updateHud() {
-  $('hud-score').textContent = state.score.toLocaleString();
-  $('hud-combo').textContent = '×' + state.combo;
-  const elapsed = state.songDuration ? clamp((audioCtx ? audioCtx.currentTime : 0) - state.startTime, 0, state.songDuration) : 0;
-  $('hud-progress').style.width = (state.songDuration ? (elapsed / state.songDuration) * 100 : 0) + '%';
-  $('hud-time').textContent = fmtTime(elapsed) + ' / ' + fmtTime(state.songDuration);
+  // The 3D HUD panel (hud3d) is redrawn every frame in animate(), so
+  // there is nothing to update here — kept so scoring call sites stay
+  // unchanged.
 }
-let toastTimer = null;
 function showToast(text) {
-  const t = $('toast');
-  t.textContent = text; t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 900);
+  // Hit feedback on the 3D banner plane (camera-attached, in view).
+  showBanner3d(text, 900);
 }
-let bannerTimer = null;
 function showBanner(text, ms = 1200) {
-  const b = $('banner');
-  b.textContent = text; b.classList.add('show');
-  clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => b.classList.remove('show'), ms);
+  // Count-in numbers, GO!, cool-down: same 3D banner plane.
+  showBanner3d(text, ms);
 }
 
 // ---------------- Game flow ----------------
@@ -774,25 +1148,21 @@ function saveBest(songId, result) {
 async function startWorkout(song) {
   ensureAudio();
   if (audioCtx.state === 'suspended') await audioCtx.resume();
-  // Load + decode the real recording first (cached after the first play).
-  // The library stays up with an error note until the audio is ready.
-  $('lib-error').textContent = '';
   // Load the notation chart first (cached after the first play). If the
-  // .pulse file fails to load or parse, show the error and do NOT start
-  // the music — there would be no targets to punch.
+  // .pulse file fails to load or parse, show the error on the 3D banner
+  // and do NOT start the music — there would be no targets to punch.
   try {
     await loadSong(song);
   } catch (err) {
     console.error('Could not load chart for', song.id, err);
-    $('lib-error').textContent = 'Could not load that song — check your connection and try again.';
+    showBanner3d('Could not load that song', 2500);
     return;
   }
   const buffer = await loadMusic(song);
   if (!buffer) {
-    $('lib-error').textContent = 'Could not load that song — check your connection and try again.';
+    showBanner3d('Could not load that song', 2500);
     return;
   }
-  $('lib-error').textContent = '';
   stopMusic();
   state.song = song;
   state.songDuration = song.duration;
@@ -803,10 +1173,6 @@ async function startWorkout(song) {
   state.chartIndex = 0;
   clearTargets();
   buildScenery(song.theme);
-  $('library').classList.add('hidden');
-  $('summary').classList.add('hidden');
-  $('hud').classList.remove('hidden');
-  $('hud-prompt').textContent = '';
   updateHud();
 
   // 4-beat count-in (average beat length) on the music clock; the chart is
@@ -817,6 +1183,7 @@ async function startWorkout(song) {
   state.chart = buildChartFromNotation(song, state.intensityMode, state.startTime);
   for (const ev of state.chart) spawnEvent(ev);
   state.mode = 'countin';
+  sync3dUi(); // hide the library, show the 3D HUD
   musicSource = audioCtx.createBufferSource();
   musicSource.buffer = buffer;
   musicSource.connect(masterGain);
@@ -842,11 +1209,10 @@ function pauseGame() {
   state.mode = 'paused';
   state.pausedAt = audioCtx.currentTime;
   audioCtx.suspend();
-  $('pause').classList.remove('hidden');
+  sync3dUi(); // show the 3D pause panel
 }
 async function resumeGame() {
   if (state.mode !== 'paused') return;
-  $('pause').classList.add('hidden');
   await audioCtx.resume();
   // Shift the whole timeline forward by the paused duration so music and
   // chart stay locked together.
@@ -855,23 +1221,20 @@ async function resumeGame() {
   for (const ev of state.chart) ev.time += shift;
   state.cooldownEnd += shift;
   state.mode = 'playing';
+  sync3dUi(); // hide the 3D pause panel
 }
 function quitToMenu() {
   stopMusic();
   state.mode = 'menu';
   state.chart = [];
   clearTargets();
-  $('pause').classList.add('hidden');
-  $('summary').classList.add('hidden');
-  $('hud').classList.add('hidden');
-  $('hud-prompt').textContent = '';
   buildScenery('paris');
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-  buildSongCards();
-  // In VR: back to the in-VR library. Out of VR: hide the library and
-  // back to the landing page with only the Enter VR button.
-  if (state.inVR) $('library').classList.remove('hidden');
-  else { $('library').classList.add('hidden'); $('enter').classList.remove('hidden'); }
+  buildLibrary3d();
+  // In VR: back to the 3D library. Out of VR: back to the landing page
+  // with only the Enter VR button.
+  if (!state.inVR) $('enter').classList.remove('hidden');
+  sync3dUi();
 }
 
 function endSong() {
@@ -880,7 +1243,6 @@ function endSong() {
   state.cooldownEnd = audioCtx.currentTime + 30;
   state.calories += 2.5; // cool-down movement
   showBanner('◐', 2000);
-  $('hud-prompt').textContent = '◍';
   // Gentle pad: slow C-major-ish chords, one every 4 seconds.
   const padChords = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]];
   padChords.forEach((chord, i) => {
@@ -893,8 +1255,6 @@ function endSong() {
 function showSummary() {
   state.mode = 'summary';
   clearTargets();
-  $('hud').classList.add('hidden');
-  $('hud-prompt').textContent = '';
   const total = state.perfect + state.good + state.miss;
   const acc = total ? Math.round(((state.perfect + state.good) / total) * 100) : 100;
   const result = {
@@ -903,97 +1263,49 @@ function showSummary() {
     date: new Date().toISOString().slice(0, 10),
   };
   const isNewBest = saveBest(state.song.id, result);
-  $('sum-symbol').textContent = isNewBest ? '★' : '✓';
-  // Icons + numbers only, no word labels. Order: score, accuracy,
-  // max combo, punches landed, perfect count, calories.
-  const star = '<svg class="ico" viewBox="0 0 24 24"><polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9" fill="currentColor"/></svg>';
-  const link = '<svg class="ico cyan" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></g></svg>';
-  const flame = '<svg class="ico" viewBox="0 0 24 24"><path d="M12 2 C12 2 5 8 5 13 a7 7 0 0 0 14 0 C19 8 12 2 12 2 Z" fill="currentColor"/></svg>';
-  $('sum-stats').innerHTML = [
-    star + '<span class="v">' + state.score.toLocaleString() + '</span>',
-    '✓<span class="v">' + acc + '%</span>',
-    link + '<span class="v">×' + state.maxCombo + '</span>',
-    '◎<span class="v">' + state.punches + '</span>',
-    star + '<span class="v">' + state.perfect + '</span>',
-    flame + '<span class="v">' + Math.round(state.calories) + '</span>',
-  ].map((inner) => `<div class="stat">${inner}</div>`).join('');
-  $('summary').classList.remove('hidden');
+  drawSummary3d(result, isNewBest);
+  sync3dUi(); // show the 3D summary panel
 }
 
-// ---------------- Song library (in VR) ----------------
-// Icon-only: one card per song — title + colour swatch + play symbol.
-// No search box or tag chips in VR (typing in a headset is slow and the
-// UI is text-heavy); tags stay in the .pulse headers as data. Intensity
-// is a single icon toggle in the library header: one flame = Standard,
-// three flames = High Cardio (the default).
-const FLAME_SVG = '<svg class="flame" viewBox="0 0 24 24"><path d="M12 2 C12 2 5 8 5 13 a7 7 0 0 0 14 0 C19 8 12 2 12 2 Z" fill="currentColor"/></svg>';
-function renderIntensityToggle() {
-  const btn = $('int-toggle');
-  const high = state.intensityMode === 'high';
-  btn.innerHTML = FLAME_SVG.repeat(high ? 3 : 1) + (high ? '' : FLAME_SVG.replace('class="flame"', 'class="flame off"').repeat(2));
-  btn.setAttribute('aria-label', high ? 'High Cardio' : 'Standard');
-}
-function buildSongCards() {
-  const wrap = $('song-cards');
-  const loaded = SONGS.filter((s) => s.title);
-  wrap.innerHTML = '';
-  for (const song of loaded) {
-    const card = document.createElement('div');
-    card.className = 'song-card';
-    card.innerHTML = `
-      <div class="swatch" style="background:${song.swatch}"></div>
-      <h3>${song.title}</h3>
-      <span class="play"><svg viewBox="0 0 24 24"><polygon points="8,5 19,12 8,19" fill="currentColor"/></svg></span>`;
-    card.addEventListener('click', () => startWorkout(song));
-    wrap.appendChild(card);
-  }
-  renderIntensityToggle();
-}
-// Load the whole library (all .pulse files) once, then build the cards.
-// A song that fails to load is left out and a ⚠ is shown in the library.
+// ---------------- Song library (3D, in VR) ----------------
+// The panels are built in 3D by buildLibrary3d() (see the "3D
+// world-space UI" section): one panel per song — title + colour swatch
+// + play symbol — plus a flame intensity toggle and an exit-VR panel,
+// all selected with the controller laser + trigger. A song that fails
+// to load is left out of the library. No search box or tag chips in VR
+// (typing in a headset is slow and the UI is text-heavy); tags stay in
+// the .pulse headers as data.
 let libraryLoaded = false;
 async function loadLibrary() {
   if (libraryLoaded) return;
   const results = await Promise.allSettled(SONGS.map(loadSong));
   const failed = results.filter((r) => r.status === 'rejected');
   libraryLoaded = true;
-  buildSongCards();
-  if (failed.length) {
-    console.error('Failed to load song charts:', failed.map((r) => r.reason));
-    $('lib-error').textContent = 'Could not load a song chart — check your connection and reload.';
-  }
+  if (failed.length) console.error('Failed to load song charts:', failed.map((r) => r.reason));
+  buildLibrary3d();
 }
-$('int-toggle').addEventListener('click', () => {
-  state.intensityMode = state.intensityMode === 'high' ? 'standard' : 'high';
-  renderIntensityToggle();
-});
-$('btn-resume').addEventListener('click', resumeGame);
-$('btn-quit').addEventListener('click', quitToMenu);
-$('btn-again').addEventListener('click', () => { $('summary').classList.add('hidden'); startWorkout(state.song); });
-$('btn-summary-menu').addEventListener('click', quitToMenu);
-$('btn-exit-vr').addEventListener('click', exitVR);
 loadLibrary();
 
 // ---------------- WebXR / VR ----------------
 // VR-first flow: the 2D page shows only the Enter VR button. The song
-// library lives INSIDE the WebXR DOM overlay (overlay root = #overlay),
-// so it is the first thing seen in the headset and is tappable there
-// with the controller ray. Selecting a song starts it; quitting returns
-// to the in-VR library; ending the session returns to the 2D landing.
+// library is 3D, built in the scene — Quest Browser does not draw DOM
+// inside an immersive-vr session, so the old WebXR DOM Overlay approach
+// could never show anything in the headset and is gone. Selecting a
+// song starts it; quitting returns to the in-VR library; ending the
+// session returns to the 2D landing.
 async function enterVR() {
   if (!('xr' in navigator)) { $('vr-status').textContent = 'No VR headset found — open this page in the Meta Quest Browser.'; return; }
   try {
     const ok = await navigator.xr.isSessionSupported('immersive-vr');
     if (!ok) { $('vr-status').textContent = 'No VR headset found — open this page in the Meta Quest Browser.'; return; }
     const session = await navigator.xr.requestSession('immersive-vr', {
-      optionalFeatures: ['local-floor', 'dom-overlay'],
-      domOverlay: { root: $('overlay') },
+      optionalFeatures: ['local-floor'],
     });
     renderer.xr.setSession(session);
     state.inVR = true;
     $('vr-status').textContent = '';
     $('enter').classList.add('hidden');
-    $('library').classList.remove('hidden');
+    sync3dUi();
     session.addEventListener('end', () => {
       state.inVR = false;
       // Leaving VR ends the workout and returns to the landing page.
@@ -1155,6 +1467,10 @@ function animate() {
       flashLight.intensity = Math.max(0, flashLight.intensity - dt * 14);
     }
     drawHud3d(now);
+    // 3D UI visibility (library / pause / summary / HUD / lasers) and
+    // laser hover highlighting, driven by mode + inVR every frame.
+    sync3dUi();
+    updateUiHover();
     renderer.render(scene, camera);
   });
 }

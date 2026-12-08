@@ -18,7 +18,10 @@
 <div id="app">
   <canvas id="scene"></canvas>
 
-  <!-- 2D landing: the only thing on the page before VR. -->
+  <!-- 2D landing: the only thing on the page before VR. Everything the
+       player sees IN VR is 3D, built in the scene by workout.js — Quest
+       Browser does not draw DOM inside an immersive-vr session, so there
+       is no DOM library, HUD, pause or summary here. -->
   <div id="enter">
     <button id="btn-vr" class="vr-btn" aria-label="Enter VR">
       <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -30,72 +33,7 @@
     </button>
     <p id="vr-status" class="error" role="status"></p>
   </div>
-
-  <!-- WebXR DOM overlay root: everything the player sees IN VR lives
-       here (library, HUD, pause, summary). The root itself is always in
-       the DOM but transparent and pointer-transparent; its children are
-       shown/hidden per state. In 2D all of them are hidden. -->
-  <div id="overlay">
-    <!-- Song library: first thing seen in VR. Title + swatch + play
-         symbol only; no composer, BPM, description or best score. -->
-    <div id="library" class="hidden">
-      <div class="lib-top">
-        <button id="int-toggle" class="icon-btn" aria-label="Intensity"></button>
-        <button id="btn-exit-vr" class="icon-btn" aria-label="Exit VR">&#9211;</button>
-      </div>
-      <div id="song-cards" class="songs"><!-- filled by workout.js --></div>
-      <p id="lib-error" class="error"></p>
-    </div>
-
-    <!-- In-game HUD: icons + numbers only. -->
-    <div id="hud" class="hidden">
-      <div class="hud-top">
-        <div class="hud-card">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9" fill="currentColor"/></svg>
-          <span id="hud-score" class="big">0</span>
-        </div>
-        <div class="hud-center">
-          <div class="progress"><div id="hud-progress" class="fill"></div></div>
-          <div id="hud-time" class="sub">0:00 / 0:00</div>
-        </div>
-        <div class="hud-card right">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></g></svg>
-          <span id="hud-combo" class="big">&#215;0</span>
-        </div>
-      </div>
-      <div id="hud-prompt"></div>
-      <div id="banner"></div>
-      <div id="toast"></div>
-    </div>
-
-    <!-- Pause overlay: icon-only. -->
-    <div id="pause" class="overlay hidden">
-      <div class="overlay-symbol">&#9208;</div>
-      <div class="row actions">
-        <button id="btn-resume" class="icon-btn big" aria-label="Resume">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="8,5 19,12 8,19" fill="currentColor"/></svg>
-        </button>
-        <button id="btn-quit" class="icon-btn big" aria-label="Song library">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></g></svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- End-of-workout summary: icons + numbers only. -->
-    <div id="summary" class="overlay hidden">
-      <div id="sum-symbol" class="overlay-symbol">&#10003;</div>
-      <div id="sum-stats" class="stats"><!-- filled by workout.js --></div>
-      <div class="row actions">
-        <button id="btn-again" class="icon-btn big" aria-label="Do it again">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.3 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><polygon points="4,3 4,9 10,9" fill="currentColor"/></svg>
-        </button>
-        <button id="btn-summary-menu" class="icon-btn big" aria-label="Song library">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></g></svg>
-        </button>
-      </div>
-    </div>
-  </div>
 </div>
-<script type="module" src="workout.js?v=vrui1"></script>
+<script type="module" src="workout.js?v=vr3d1"></script>
 </body>
 </html>
