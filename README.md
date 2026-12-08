@@ -2,7 +2,8 @@
 
 A high-cardio, Supernatural-style VR boxing workout for Meta Quest 2 and
 later headsets — no install, no build step, no server. Open the page in
-the Meta Quest Browser and play. Also playable on desktop for testing.
+the Meta Quest Browser and play. VR only: a headset is required, there
+is no desktop mode.
 
 ## Play it
 
@@ -12,26 +13,21 @@ the Meta Quest Browser and play. Also playable on desktop for testing.
 
 **On Quest 2+:**
 
-1. Open the link above in the Meta Quest Browser.
-2. Choose an intensity (**Standard** or **High Cardio**) and tap a song card.
-3. Tap **Enter VR (Quest 2+)** and allow VR. The page starts in 2D — that
-   is normal. Once a workout starts, the **Enter VR** button stays in the
-   bottom-right corner, so you can switch into VR at any time, and
-   **Exit VR** brings you back to 2D.
-4. A 4-beat count-in ticks, then the targets start flying.
+1. Open the link above in the Meta Quest Browser. The page shows only
+   one thing: a big round Enter VR button (headset icon). Tap it and
+   allow VR.
+2. The song library appears **inside VR** — one card per song, title +
+   colour swatch + play symbol. Tap a card to start that workout. The
+   flame toggle at the top sets intensity: one lit flame = Standard,
+   three lit flames = High Cardio (the default).
+3. A 4-beat count-in ticks, then the targets start flying.
+4. Quitting a workout returns to the in-VR library. Ending the VR
+   session (or the ⏻ button in the library) returns to the landing
+   page with only the Enter VR button.
 
-**On desktop:**
-
-Tap **Play on Desktop**, then pick a song card. Controls:
-
-| Key | Action |
-| --- | ------ |
-| J | Left punch |
-| K | Right punch |
-| Space | Duck |
-| A / D | Step left / right |
-| P or Esc | Pause / resume |
-| Mouse click | Punch with the nearest glove |
+The UI has no words on it — colour (blue = left hand, red = right
+hand), shapes, arrows and symbols do the explaining. The only text the
+app ever shows is a short error message if VR or a song fails to load.
 
 ## How a workout works
 
@@ -39,20 +35,33 @@ Tap **Play on Desktop**, then pick a song card. Controls:
   hand. Punch through the orb right as it reaches you. Arrows show the
   punch type: straight **jab**, side **hook**, or **uppercut** from below.
 * **Duck the bars.** When a gold bar sweeps toward you, duck under it —
-  your headset height is tracked (Space on desktop).
-* **Step prompts.** Green arrows tell you to shift left or right.
+  your headset height is tracked. A ▼ above the bar is the only cue.
+* **Step prompts.** A green arrow points the way to shift — no words.
 * **Scoring.** Perfect (±0.12 s) = 100 pts, Good (±0.25 s) = 50 pts, with
   a combo multiplier that grows with your streak. Misses reset the combo.
-  Punch power comes from your controller speed.
+  Punch power comes from your controller speed. Feedback is symbols:
+  ★ for a Perfect, ✓ for a Good, ✕ for a miss, ⚡ for a power punch.
 * **Rest gaps.** Every 32 beats there is a 4-beat breather. Intensity
   ramps up through each song — the finale is the hardest part.
-* **Pause.** Grip button (or menu button) on either controller, or P on
-  desktop. Music and targets freeze together and resume in sync.
-* **Cool-down.** After the song ends, a 30-second guided cool-down with
-  slow music and breathing/stretch prompts, then your summary.
-* **Summary.** Score, accuracy, max combo, punches landed, Perfect count,
-  and calories. Your best score per song is saved on the device
-  (localStorage) and shown on the song card.
+* **Pause.** Grip button (or menu button) on either controller. Music
+  and targets freeze together and resume in sync. (P / Esc also pause,
+  for testing.)
+* **Cool-down.** After the song ends, a 30-second cool-down with slow
+  music, then your summary.
+* **Summary.** Icons + numbers only: ★ score, ✓ accuracy, ⛓ max combo,
+  ◎ punches landed, ★ Perfect count, 🔥 calories. A ★ at the top means
+  a new personal best. Your best score per song is saved on the device
+  (localStorage).
+
+## Scale
+
+Targets and gloves are sized for a Quest 2 at arm's length — roughly a
+third smaller than the first version, after play-testing found them too
+big: target orb radius 0.14 (halo 0.20, ring 0.21, arrow cone 0.085),
+glove fist radius 0.07, jab x ±0.45, hook x ±0.70, uppercut y 0.95,
+duck bar 2.6 wide, controller hit distance 0.35. The 3D HUD panel is
+1.6 × 0.4 m at (0, 2.35, −3.0). Hit zone (−1.05 m), spawn distance
+(−8 m) and travel time are unchanged.
 
 ## The three songs
 
@@ -140,11 +149,13 @@ agree to within 0.02 s everywhere.
 
 ## Files
 
-* `index.html` — menu, song cards, library search + tag chips, HUD,
-  pause/summary overlays.
+* `index.html` — VR-first flow: 2D landing with only the Enter VR
+  button, and the WebXR DOM overlay root (`#overlay`) holding the
+  in-VR song library, HUD, pause and summary overlays. Script loads as
+  `workout.js?v=vrui1`.
 * `workout.js` — the whole game: `.pulse` parser, audio loading, Three.js
-  + WebXR scene, scenery themes, scoring, desktop controls. No embedded
-  beat maps or chart generator — those live in `charts/`.
+  + WebXR scene, scenery themes, scoring. No embedded beat maps or
+  chart generator — those live in `charts/`.
 * `charts/` — one `.pulse` notation file per song (`cancan.pulse`,
   `williamtell.pulse`, `beethoven5.pulse`), plus a short `charts/README.md`.
   Each file holds the song's metadata, its detected beat times, and its
@@ -172,8 +183,9 @@ This repo is static, so Pages can serve it directly:
 
 ```sh
 python3 -m http.server 8000
-# open http://localhost:8000/ — use desktop controls, or
-# open the same URL from your Quest Browser on the same Wi-Fi network
+# open http://localhost:8000/ in the Meta Quest Browser (same Wi-Fi
+# network as the machine serving it) — the page shows only the Enter
+# VR button. There is no desktop mode to test in.
 ```
 
 WebXR requires a secure context (https, or `localhost`), which is why
@@ -198,26 +210,25 @@ this song was generated from — see `tools/generate-notation.mjs`).
 
 | Field | Example | Used for |
 | --- | --- | --- |
-| `title` | `Can-Can` | Song card |
-| `composer` | `Jacques Offenbach — Orpheus in the Underworld` | Song card |
-| `performer` | `Musopen recording — public domain` | Song card / search |
+| `title` | `Can-Can` | Song card (the only text on a card) |
+| `composer` | `Jacques Offenbach — Orpheus in the Underworld` | Parsed, kept as data (not shown) |
+| `performer` | `Musopen recording — public domain` | Parsed, kept as data (not shown) |
 | `file` | `audio/cancan.mp3` | Which recording to play |
-| `duration` | `106.89` | Card length, progress bar (seconds) |
+| `duration` | `106.89` | Progress bar (seconds) |
 | `bpm` | `184.6` | Count-in + floor pulse (cosmetic); the chart uses `beats:` |
 | `theme` | `paris` | Scenery: `paris` \| `alps` \| `concert` |
-| `intensity` | `High` | Badge on the song card |
+| `intensity` | `High` | Parsed, kept as data (not shown) |
 | `swatch` | `linear-gradient(90deg,#ff7ab8,#ffb347,#7b5cff)` | Card accent bar |
 | `seed` | `1401` | Provenance only (optional) |
-| `tags` | `classical, fast, gallop, paris, sprint` | Tag chips + search |
-| `desc` | `The famous Paris gallop, as a real recording…` | Song card / search |
+| `tags` | `classical, fast, gallop, paris, sprint` | Kept as data (see below) |
+| `desc` | `The famous Paris gallop, as a real recording…` | Parsed, kept as data (not shown) |
 
-**Tags** are a comma-separated list. Every unique tag across all songs
-becomes a filter chip in the song library, and the search box matches
-against title, composer, performer, description **and** tags — so a
-tag like `fast`, `paris` or `finale` is how a player finds a song.
-Keep tags short, lowercase, and shared across songs where they mean the
-same thing (e.g. use `fast` on every fast song, not `fast` on one and
-`speedy` on another).
+**Tags** are a comma-separated list, kept in the file as data for
+grouping songs later. The VR library has no search box or tag chips —
+typing and text filters are slow and text-heavy in a headset — so tags
+are currently unused by the UI. Keep them short, lowercase, and shared
+across songs where they mean the same thing (e.g. use `fast` on every
+fast song, not `fast` on one and `speedy` on another).
 
 ### Beats
 
@@ -360,8 +371,9 @@ and a judgement branch in `updateEvents()`.
   map for that passage is the first suspect, not the game code.
 * The Can-Can is a 1:47 sprint by design (the source file is only that
   long); the other two tracks are 2:32 and 3:32.
-* Desktop mode is for testing the chart and music; real punch detection
-  (controller velocity + proximity) only runs in VR.
+* Desktop mode is removed: the app is VR only, and a headset is
+  required to play. Real punch detection (controller velocity +
+  proximity) only runs in VR; P / Esc pause is kept for testing.
 * Ideas for later: more songs (one `.pulse` file + MP3 + one `SONGS` line
   each), more workout types (squats, knee strikes, speed-bag rounds),
   per-song leaderboards, and a warm-up track.

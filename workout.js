@@ -93,7 +93,6 @@ const state = {
   lastHand: 'R',
   vrSupported: false,
   inVR: false,
-  desktop: false,
   cooldownEnd: 0,
   chartIndex: 0,
   travel: 1.8,        // target flight time for the current song (s)
@@ -295,9 +294,9 @@ function buildChartFromNotation(song, intensityMode, startTime) {
     };
     if (raw.kind === 'punch') {
       ev.hand = raw.hand; ev.type = raw.type;
-      ev.x = raw.hand === 'L' ? -0.55 : 0.55;
-      ev.y = raw.type === 'uppercut' ? 1.02 : 1.45;
-      if (raw.type === 'hook') ev.x = raw.hand === 'L' ? -0.85 : 0.85;
+      ev.x = raw.hand === 'L' ? -0.45 : 0.45;
+      ev.y = raw.type === 'uppercut' ? 0.95 : 1.45;
+      if (raw.type === 'hook') ev.x = raw.hand === 'L' ? -0.70 : 0.70;
     } else if (raw.kind === 'step') {
       ev.dir = raw.dir;
     }
@@ -540,10 +539,10 @@ hudCanvas.width = 1024; hudCanvas.height = 256;
 const hudCtx = hudCanvas.getContext('2d');
 const hudTex = new THREE.CanvasTexture(hudCanvas);
 const hud3d = new THREE.Mesh(
-  new THREE.PlaneGeometry(2.2, 0.55),
+  new THREE.PlaneGeometry(1.6, 0.4),
   new THREE.MeshBasicMaterial({ map: hudTex, transparent: true, depthWrite: false })
 );
-hud3d.position.set(0, 2.45, -3.2);
+hud3d.position.set(0, 2.35, -3.0);
 scene.add(hud3d);
 let lastHudDraw = 0;
 function drawHud3d(now) {
@@ -555,10 +554,14 @@ function drawHud3d(now) {
   c.beginPath(); c.roundRect(8, 8, 1008, 240, 28); c.fill();
   c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle';
   c.font = '900 64px system-ui, sans-serif';
-  c.fillText('SCORE  ' + state.score.toLocaleString(), 40, 70);
+  c.fillText('★ ' + state.score.toLocaleString(), 40, 70);
   c.fillStyle = state.combo >= 10 ? '#ffd166' : '#38e1ff';
   c.font = '900 64px system-ui, sans-serif';
-  c.fillText('COMBO ×' + state.combo, 40, 150);
+  // Link glyph (two interlocking rings) + combo count, no words.
+  c.beginPath(); c.arc(72, 150, 22, 0, Math.PI * 2); c.arc(104, 150, 22, 0, Math.PI * 2);
+  c.lineWidth = 6; c.strokeStyle = c.fillStyle; c.stroke();
+  c.fillStyle = state.combo >= 10 ? '#ffd166' : '#38e1ff';
+  c.fillText('×' + state.combo, 140, 150);
   const total = state.songDuration || 1;
   const elapsed = state.mode === 'playing' || state.mode === 'cooldown'
     ? clamp((audioCtx ? audioCtx.currentTime : 0) - state.startTime, 0, total) : 0;
@@ -576,26 +579,26 @@ const targetGroup = new THREE.Group();
 scene.add(targetGroup);
 const HAND_COLOR = { L: 0x38c8ff, R: 0xff5d3d };
 const HAND_HEX = { L: '#38c8ff', R: '#ff5d3d' };
-const targetGeo = new THREE.SphereGeometry(0.22, 20, 16);
-const ringGeo = new THREE.TorusGeometry(0.32, 0.035, 10, 32);
-const coneGeo = new THREE.ConeGeometry(0.13, 0.3, 12);
-const barGeo = new THREE.BoxGeometry(3.4, 0.14, 0.14);
+const targetGeo = new THREE.SphereGeometry(0.14, 20, 16);
+const ringGeo = new THREE.TorusGeometry(0.21, 0.023, 10, 32);
+const coneGeo = new THREE.ConeGeometry(0.085, 0.2, 12);
+const barGeo = new THREE.BoxGeometry(2.6, 0.1, 0.1);
 
 function makeTargetMesh(ev) {
   const g = new THREE.Group();
   const color = HAND_COLOR[ev.hand];
   const orb = new THREE.Mesh(targetGeo, new THREE.MeshBasicMaterial({ color }));
   g.add(orb);
-  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22 }));
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22 }));
   g.add(halo);
   const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
   g.add(ring);
   // Direction arrow: jab = cone pointing at the player, hook = cone
   // pointing sideways (in from the side), uppercut = cone pointing up.
   const arrow = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  if (ev.type === 'jab') { arrow.rotation.x = Math.PI / 2; arrow.position.z = 0.32; }
-  else if (ev.type === 'hook') { arrow.rotation.z = ev.hand === 'L' ? -Math.PI / 2 : Math.PI / 2; arrow.position.x = ev.hand === 'L' ? 0.34 : -0.34; }
-  else { arrow.rotation.x = Math.PI; arrow.position.y = -0.34; }
+  if (ev.type === 'jab') { arrow.rotation.x = Math.PI / 2; arrow.position.z = 0.21; }
+  else if (ev.type === 'hook') { arrow.rotation.z = ev.hand === 'L' ? -Math.PI / 2 : Math.PI / 2; arrow.position.x = ev.hand === 'L' ? 0.22 : -0.22; }
+  else { arrow.rotation.x = Math.PI; arrow.position.y = -0.22; }
   g.add(arrow);
   // Hand label: a small floating "L" / "R" sprite drawn on a canvas.
   const lc = document.createElement('canvas'); lc.width = 128; lc.height = 128;
@@ -604,7 +607,7 @@ function makeTargetMesh(ev) {
   lctx.textAlign = 'center'; lctx.textBaseline = 'middle';
   lctx.fillText(ev.hand, 64, 70);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(lc), transparent: true, depthWrite: false }));
-  sprite.scale.set(0.3, 0.3, 1); sprite.position.set(0, 0.42, 0);
+  sprite.scale.set(0.2, 0.2, 1); sprite.position.set(0, 0.28, 0);
   g.add(sprite);
   return g;
 }
@@ -612,32 +615,25 @@ function makeDuckMesh() {
   const g = new THREE.Group();
   const bar = new THREE.Mesh(barGeo, new THREE.MeshBasicMaterial({ color: 0xffd166 }));
   g.add(bar);
-  const glow = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.3, 0.3), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.25 }));
+  const glow = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.25 }));
   g.add(glow);
-  const lc = document.createElement('canvas'); lc.width = 512; lc.height = 128;
+  // Down chevron only — the bar + ▼ already says duck, no words.
+  const lc = document.createElement('canvas'); lc.width = 128; lc.height = 128;
   const lctx = lc.getContext('2d');
-  lctx.fillStyle = '#fff'; lctx.font = '900 72px system-ui, sans-serif';
+  lctx.fillStyle = '#fff'; lctx.font = '900 92px system-ui, sans-serif';
   lctx.textAlign = 'center'; lctx.textBaseline = 'middle';
-  lctx.fillText('▼ DUCK ▼', 256, 68);
+  lctx.fillText('▼', 64, 70);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(lc), transparent: true, depthWrite: false }));
-  sprite.scale.set(1.6, 0.4, 1); sprite.position.set(0, 0.45, 0);
+  sprite.scale.set(0.4, 0.4, 1); sprite.position.set(0, 0.32, 0);
   g.add(sprite);
   return g;
 }
 function makeStepMesh(dir) {
   const g = new THREE.Group();
   const arrow = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0x7ee081 }));
-  arrow.scale.set(2.2, 3.2, 1);
+  arrow.scale.set(1.5, 2.2, 1);
   arrow.rotation.z = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
   g.add(arrow);
-  const lc = document.createElement('canvas'); lc.width = 512; lc.height = 128;
-  const lctx = lc.getContext('2d');
-  lctx.fillStyle = '#fff'; lctx.font = '900 64px system-ui, sans-serif';
-  lctx.textAlign = 'center'; lctx.textBaseline = 'middle';
-  lctx.fillText(dir > 0 ? 'STEP RIGHT →' : '← STEP LEFT', 256, 68);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(lc), transparent: true, depthWrite: false }));
-  sprite.scale.set(1.8, 0.45, 1); sprite.position.set(0, 0.6, 0);
-  g.add(sprite);
   return g;
 }
 function spawnEvent(ev) {
@@ -664,11 +660,11 @@ const ctrlState = {
 function makeGlove(hand) {
   const g = new THREE.Group();
   const color = HAND_COLOR[hand];
-  const fist = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+  const fist = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
   fist.scale.set(1, 0.85, 1.15);
   g.add(fist);
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.12, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }));
-  cuff.rotation.x = Math.PI / 2; cuff.position.z = 0.14;
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }));
+  cuff.rotation.x = Math.PI / 2; cuff.position.z = 0.09;
   g.add(cuff);
   return g;
 }
@@ -684,17 +680,6 @@ for (const i of [0, 1]) {
   c.addEventListener('selectstart', () => { if (state.mode === 'playing') tryPunch(hand, 3); });
   controllers.push(c);
   rig.add(c);
-}
-// Desktop gloves: two gloves floating in front of the camera that lunge
-// forward when you punch with J / K (or click).
-const desktopGloves = {};
-for (const hand of ['L', 'R']) {
-  const g = makeGlove(hand);
-  g.position.set(hand === 'L' ? -0.45 : 0.45, 1.35, -0.7);
-  g.visible = false;
-  g.userData.lunge = 0;
-  rig.add(g);
-  desktopGloves[hand] = g;
 }
 function pulseHaptic(hand, strength, ms) {
   const gp = ctrlState[hand]?.gamepad;
@@ -714,7 +699,7 @@ function addHit(ev, dt, power) {
   state.calories += 0.4 + power * 0.15;
   if (perfect) state.perfect += 1; else state.good += 1;
   ev.hit = true; ev.judged = true;
-  showToast((perfect ? 'PERFECT' : 'GOOD') + '  +' + pts + (power >= 7 ? '  💥 POWER ' + power.toFixed(0) : ''));
+  showToast((perfect ? '★ +' : '✓ +') + pts + (power >= 7 ? ' ⚡' : ''));
   pulseHaptic(ev.hand, perfect ? 0.9 : 0.6, perfect ? 90 : 60);
   playWhoosh();
   if (ev.mesh) {
@@ -725,12 +710,12 @@ function addHit(ev, dt, power) {
   }
   updateHud();
 }
-function registerMiss(ev, reason) {
+function registerMiss(ev) {
   if (ev.judged) return;
   ev.judged = true;
   state.miss += 1;
   state.combo = 0;
-  showToast(reason || 'MISS');
+  showToast('✕');
   if (ev.kind === 'punch') pulseHaptic(ev.hand, 0.25, 60);
   if (ev.mesh?.parent) targetGroup.remove(ev.mesh);
   ev.mesh = null;
@@ -751,12 +736,8 @@ function tryPunch(hand, power) {
   if (best && bestErr <= GOOD_WIN) addHit(best, now - best.time, power ?? 5);
 }
 function updateHud() {
-  const total = state.perfect + state.good + state.miss;
-  const acc = total ? Math.round(((state.perfect + state.good) / total) * 100) : 100;
   $('hud-score').textContent = state.score.toLocaleString();
   $('hud-combo').textContent = '×' + state.combo;
-  $('hud-acc').textContent = 'Accuracy ' + acc + '%';
-  $('hud-cal').textContent = Math.round(state.calories) + ' kcal';
   const elapsed = state.songDuration ? clamp((audioCtx ? audioCtx.currentTime : 0) - state.startTime, 0, state.songDuration) : 0;
   $('hud-progress').style.width = (state.songDuration ? (elapsed / state.songDuration) * 100 : 0) + '%';
   $('hud-time').textContent = fmtTime(elapsed) + ' / ' + fmtTime(state.songDuration);
@@ -794,8 +775,8 @@ async function startWorkout(song) {
   ensureAudio();
   if (audioCtx.state === 'suspended') await audioCtx.resume();
   // Load + decode the real recording first (cached after the first play).
-  // The menu stays up with a loading note until the audio is ready.
-  $('menu-error').textContent = 'Loading ' + song.title + ' — decoding audio…';
+  // The library stays up with an error note until the audio is ready.
+  $('lib-error').textContent = '';
   // Load the notation chart first (cached after the first play). If the
   // .pulse file fails to load or parse, show the error and do NOT start
   // the music — there would be no targets to punch.
@@ -803,15 +784,15 @@ async function startWorkout(song) {
     await loadSong(song);
   } catch (err) {
     console.error('Could not load chart for', song.id, err);
-    $('menu-error').textContent = 'Could not load the chart for ' + song.title + '. Check your connection and try again.';
+    $('lib-error').textContent = 'Could not load that song — check your connection and try again.';
     return;
   }
   const buffer = await loadMusic(song);
   if (!buffer) {
-    $('menu-error').textContent = 'Could not load the music for ' + song.title + '. Check your connection and try again.';
+    $('lib-error').textContent = 'Could not load that song — check your connection and try again.';
     return;
   }
-  $('menu-error').textContent = '';
+  $('lib-error').textContent = '';
   stopMusic();
   state.song = song;
   state.songDuration = song.duration;
@@ -822,11 +803,9 @@ async function startWorkout(song) {
   state.chartIndex = 0;
   clearTargets();
   buildScenery(song.theme);
-  $('hud-song').textContent = song.title + ' — ' + song.composer.split(' — ')[0];
-  $('menu').classList.add('hidden');
+  $('library').classList.add('hidden');
   $('summary').classList.add('hidden');
   $('hud').classList.remove('hidden');
-  $('vr-bar').classList.remove('hidden');
   $('hud-prompt').textContent = '';
   updateHud();
 
@@ -863,7 +842,6 @@ function pauseGame() {
   state.mode = 'paused';
   state.pausedAt = audioCtx.currentTime;
   audioCtx.suspend();
-  $('pause-info').textContent = state.song.title + ' — ' + $('hud-time').textContent;
   $('pause').classList.remove('hidden');
 }
 async function resumeGame() {
@@ -886,11 +864,14 @@ function quitToMenu() {
   $('pause').classList.add('hidden');
   $('summary').classList.add('hidden');
   $('hud').classList.add('hidden');
-  $('vr-bar').classList.add('hidden');
-  $('menu').classList.remove('hidden');
+  $('hud-prompt').textContent = '';
   buildScenery('paris');
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
   buildSongCards();
+  // In VR: back to the in-VR library. Out of VR: hide the library and
+  // back to the landing page with only the Enter VR button.
+  if (state.inVR) $('library').classList.remove('hidden');
+  else { $('library').classList.add('hidden'); $('enter').classList.remove('hidden'); }
 }
 
 function endSong() {
@@ -898,23 +879,13 @@ function endSong() {
   state.mode = 'cooldown';
   state.cooldownEnd = audioCtx.currentTime + 30;
   state.calories += 2.5; // cool-down movement
-  showBanner('COOL DOWN', 2000);
-  $('hud-prompt').textContent = 'Breathe in… and out. Slow march in place.';
+  showBanner('◐', 2000);
+  $('hud-prompt').textContent = '◍';
   // Gentle pad: slow C-major-ish chords, one every 4 seconds.
   const padChords = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]];
   padChords.forEach((chord, i) => {
     const t = audioCtx.currentTime + i * 4 + 0.5;
     for (const m of chord) playTone({ freq: midiToFreq(m), time: t, dur: 3.6, type: 'sine', vol: 0.06 });
-  });
-  const prompts = [
-    'Roll your shoulders…',
-    'Reach both arms up high…',
-    'Slow twist, left… then right…',
-    'Shake out your hands…',
-    'Deep breath in… slow breath out…',
-  ];
-  prompts.forEach((p, i) => {
-    setTimeout(() => { if (state.mode === 'cooldown') $('hud-prompt').textContent = p; }, i * 5500 + 2500);
   });
   setTimeout(() => { if (state.mode === 'cooldown') showSummary(); }, 30000);
 }
@@ -923,6 +894,7 @@ function showSummary() {
   state.mode = 'summary';
   clearTargets();
   $('hud').classList.add('hidden');
+  $('hud-prompt').textContent = '';
   const total = state.perfect + state.good + state.miss;
   const acc = total ? Math.round(((state.perfect + state.good) / total) * 100) : 100;
   const result = {
@@ -931,75 +903,54 @@ function showSummary() {
     date: new Date().toISOString().slice(0, 10),
   };
   const isNewBest = saveBest(state.song.id, result);
-  $('sum-title').textContent = isNewBest ? 'New Personal Best! 🎉' : 'Workout Complete';
-  $('sum-song').textContent = state.song.title + ' — ' + state.song.composer;
+  $('sum-symbol').textContent = isNewBest ? '★' : '✓';
+  // Icons + numbers only, no word labels. Order: score, accuracy,
+  // max combo, punches landed, perfect count, calories.
+  const star = '<svg class="ico" viewBox="0 0 24 24"><polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9" fill="currentColor"/></svg>';
+  const link = '<svg class="ico cyan" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></g></svg>';
+  const flame = '<svg class="ico" viewBox="0 0 24 24"><path d="M12 2 C12 2 5 8 5 13 a7 7 0 0 0 14 0 C19 8 12 2 12 2 Z" fill="currentColor"/></svg>';
   $('sum-stats').innerHTML = [
-    [state.score.toLocaleString(), 'SCORE'],
-    [acc + '%', 'ACCURACY'],
-    ['×' + state.maxCombo, 'MAX COMBO'],
-    [state.punches, 'PUNCHES LANDED'],
-    [state.perfect, 'PERFECT'],
-    [Math.round(state.calories) + ' kcal', 'CALORIES'],
-  ].map(([v, k]) => `<div class="stat"><span class="v">${v}</span><span class="k">${k}</span></div>`).join('');
-  const prev = getBest(state.song.id);
-  $('sum-best').textContent = prev
-    ? 'Best for this song: ' + prev.score.toLocaleString() + ' pts (' + prev.acc + '% accuracy, ' + prev.date + ')'
-    : '';
+    star + '<span class="v">' + state.score.toLocaleString() + '</span>',
+    '✓<span class="v">' + acc + '%</span>',
+    link + '<span class="v">×' + state.maxCombo + '</span>',
+    '◎<span class="v">' + state.punches + '</span>',
+    star + '<span class="v">' + state.perfect + '</span>',
+    flame + '<span class="v">' + Math.round(state.calories) + '</span>',
+  ].map((inner) => `<div class="stat">${inner}</div>`).join('');
   $('summary').classList.remove('hidden');
-  $('vr-bar').classList.add('hidden');
 }
 
-// ---------------- Menu ----------------
-// Song-library filter state (search box + tag chips in index.html).
-let libraryQuery = '';
-let libraryTag = 'all';
-
+// ---------------- Song library (in VR) ----------------
+// Icon-only: one card per song — title + colour swatch + play symbol.
+// No search box or tag chips in VR (typing in a headset is slow and the
+// UI is text-heavy); tags stay in the .pulse headers as data. Intensity
+// is a single icon toggle in the library header: one flame = Standard,
+// three flames = High Cardio (the default).
+const FLAME_SVG = '<svg class="flame" viewBox="0 0 24 24"><path d="M12 2 C12 2 5 8 5 13 a7 7 0 0 0 14 0 C19 8 12 2 12 2 Z" fill="currentColor"/></svg>';
+function renderIntensityToggle() {
+  const btn = $('int-toggle');
+  const high = state.intensityMode === 'high';
+  btn.innerHTML = FLAME_SVG.repeat(high ? 3 : 1) + (high ? '' : FLAME_SVG.replace('class="flame"', 'class="flame off"').repeat(2));
+  btn.setAttribute('aria-label', high ? 'High Cardio' : 'Standard');
+}
 function buildSongCards() {
   const wrap = $('song-cards');
-  // Tag chips: All + one chip per unique tag across the loaded songs.
-  const chipsWrap = $('tag-chips');
-  const tags = [...new Set(SONGS.flatMap((s) => s.tags || []))].sort();
-  chipsWrap.innerHTML = '';
-  for (const tag of ['all', ...tags]) {
-    const chip = document.createElement('button');
-    chip.className = 'chip' + (libraryTag === tag ? ' active' : '');
-    chip.textContent = tag === 'all' ? 'All' : tag;
-    chip.addEventListener('click', () => { libraryTag = tag; buildSongCards(); });
-    chipsWrap.appendChild(chip);
-  }
-  // Filter: tag first, then every word of the search query must appear in
-  // the title, composer, performer, description or tags.
-  const q = libraryQuery.trim().toLowerCase();
   const loaded = SONGS.filter((s) => s.title);
-  const matches = loaded.filter((song) => {
-    if (libraryTag !== 'all' && !(song.tags || []).includes(libraryTag)) return false;
-    if (!q) return true;
-    const hay = [song.title, song.composer, song.performer, song.desc, (song.tags || []).join(' ')].join(' ').toLowerCase();
-    return q.split(/\s+/).every((w) => hay.includes(w));
-  });
   wrap.innerHTML = '';
-  for (const song of matches) {
-    const dur = fmtTime(song.duration);
-    const best = getBest(song.id);
+  for (const song of loaded) {
     const card = document.createElement('div');
     card.className = 'song-card';
     card.innerHTML = `
       <div class="swatch" style="background:${song.swatch}"></div>
       <h3>${song.title}</h3>
-      <div class="composer">${song.composer}</div>
-      <div class="meta"><span>♩ ≈${song.bpm} BPM</span><span>🎙 Real recording</span><span>⏱ ${dur}</span><span>🔥 ${song.intensity}</span></div>
-      <p class="desc">${song.desc}</p>
-      <div class="tags">${(song.tags || []).map((t) => `<span>${t}</span>`).join('')}</div>
-      <div class="best">${best ? '★ Best: ' + best.score.toLocaleString() + ' pts · ' + best.acc + '% · ' + best.date : 'No workout yet — set your first score!'}</div>
-      <span class="play">▶ Start workout</span>`;
+      <span class="play"><svg viewBox="0 0 24 24"><polygon points="8,5 19,12 8,19" fill="currentColor"/></svg></span>`;
     card.addEventListener('click', () => startWorkout(song));
     wrap.appendChild(card);
   }
-  $('song-count').textContent = matches.length + (matches.length === 1 ? ' song' : ' songs') + (loaded.length ? ' of ' + loaded.length : '');
-  $('song-empty').classList.toggle('hidden', matches.length > 0);
+  renderIntensityToggle();
 }
 // Load the whole library (all .pulse files) once, then build the cards.
-// A song that fails to load is left out and the error is shown on the menu.
+// A song that fails to load is left out and a ⚠ is shown in the library.
 let libraryLoaded = false;
 async function loadLibrary() {
   if (libraryLoaded) return;
@@ -1009,46 +960,47 @@ async function loadLibrary() {
   buildSongCards();
   if (failed.length) {
     console.error('Failed to load song charts:', failed.map((r) => r.reason));
-    $('menu-error').textContent = 'Could not load ' + failed.length + ' song chart' + (failed.length > 1 ? 's' : '') + ' — check your connection and reload.';
+    $('lib-error').textContent = 'Could not load a song chart — check your connection and reload.';
   }
 }
-$('song-search').addEventListener('input', (e) => { libraryQuery = e.target.value; buildSongCards(); });
-$('int-std').addEventListener('click', () => {
-  state.intensityMode = 'standard';
-  $('int-std').classList.add('active'); $('int-high').classList.remove('active');
-});
-$('int-high').addEventListener('click', () => {
-  state.intensityMode = 'high';
-  $('int-high').classList.add('active'); $('int-std').classList.remove('active');
+$('int-toggle').addEventListener('click', () => {
+  state.intensityMode = state.intensityMode === 'high' ? 'standard' : 'high';
+  renderIntensityToggle();
 });
 $('btn-resume').addEventListener('click', resumeGame);
 $('btn-quit').addEventListener('click', quitToMenu);
 $('btn-again').addEventListener('click', () => { $('summary').classList.add('hidden'); startWorkout(state.song); });
 $('btn-summary-menu').addEventListener('click', quitToMenu);
+$('btn-exit-vr').addEventListener('click', exitVR);
 loadLibrary();
 
 // ---------------- WebXR / VR ----------------
+// VR-first flow: the 2D page shows only the Enter VR button. The song
+// library lives INSIDE the WebXR DOM overlay (overlay root = #overlay),
+// so it is the first thing seen in the headset and is tappable there
+// with the controller ray. Selecting a song starts it; quitting returns
+// to the in-VR library; ending the session returns to the 2D landing.
 async function enterVR() {
-  if (!('xr' in navigator)) { $('vr-status').textContent = 'WebXR is not available in this browser.'; return; }
+  if (!('xr' in navigator)) { $('vr-status').textContent = 'No VR headset found — open this page in the Meta Quest Browser.'; return; }
   try {
     const ok = await navigator.xr.isSessionSupported('immersive-vr');
-    if (!ok) { $('vr-status').textContent = 'No VR headset found. Try the Meta Quest Browser.'; return; }
+    if (!ok) { $('vr-status').textContent = 'No VR headset found — open this page in the Meta Quest Browser.'; return; }
     const session = await navigator.xr.requestSession('immersive-vr', {
       optionalFeatures: ['local-floor', 'dom-overlay'],
-      domOverlay: { root: $('hud') },
+      domOverlay: { root: $('overlay') },
     });
     renderer.xr.setSession(session);
     state.inVR = true;
-    $('btn-vr-float').classList.add('hidden');
-    $('btn-exit-vr').classList.remove('hidden');
     $('vr-status').textContent = '';
+    $('enter').classList.add('hidden');
+    $('library').classList.remove('hidden');
     session.addEventListener('end', () => {
       state.inVR = false;
-      $('btn-vr-float').classList.remove('hidden');
-      $('btn-exit-vr').classList.add('hidden');
+      // Leaving VR ends the workout and returns to the landing page.
+      quitToMenu();
     });
   } catch (err) {
-    $('vr-status').textContent = 'Could not start VR: ' + (err?.message || err);
+    $('vr-status').textContent = 'Could not start VR — try again.';
   }
 }
 async function exitVR() {
@@ -1056,50 +1008,17 @@ async function exitVR() {
   if (session) await session.end();
 }
 $('btn-vr').addEventListener('click', enterVR);
-$('btn-vr-float').addEventListener('click', enterVR);
-$('btn-exit-vr').addEventListener('click', exitVR);
-$('btn-desktop').addEventListener('click', () => {
-  state.desktop = true;
-  for (const hand of ['L', 'R']) desktopGloves[hand].visible = true;
-  showToast('Desktop mode: pick a song card to start. J = left punch, K = right punch.');
-});
 
-// ---------------- Desktop input ----------------
-function desktopPunch(hand) {
-  const g = desktopGloves[hand];
-  if (g) g.userData.lunge = 1;
-  tryPunch(hand, 5 + Math.random() * 3);
-}
-let duckKey = false, stepKey = 0;
+// ---------------- Input ----------------
+// VR only: grip/menu squeezes pause, trigger selects (punch). P / Esc
+// also pause/resume for testing. There is no desktop mode.
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   const k = e.key.toLowerCase();
-  if (k === 'j') desktopPunch('L');
-  else if (k === 'k') desktopPunch('R');
-  else if (k === ' ') { duckKey = true; e.preventDefault(); }
-  else if (k === 'a') stepKey = -1;
-  else if (k === 'd') stepKey = 1;
-  else if (k === 'p' || k === 'escape') {
+  if (k === 'p' || k === 'escape') {
     if (state.mode === 'playing') pauseGame();
     else if (state.mode === 'paused') resumeGame();
   }
-});
-window.addEventListener('keyup', (e) => {
-  const k = e.key.toLowerCase();
-  if (k === ' ') duckKey = false;
-  if ((k === 'a' && stepKey === -1) || (k === 'd' && stepKey === 1)) stepKey = 0;
-});
-canvas.addEventListener('click', () => {
-  if (state.mode !== 'playing') return;
-  // Click punches with whichever glove is closer to the nearest target.
-  let best = null, bestErr = Infinity;
-  const now = audioCtx.currentTime;
-  for (const ev of state.chart) {
-    if (ev.kind !== 'punch' || ev.judged) continue;
-    const err = Math.abs(now - ev.time);
-    if (err < bestErr) { bestErr = err; best = ev; }
-  }
-  if (best) desktopPunch(best.hand);
 });
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -1134,7 +1053,7 @@ function checkControllerHits() {
       const err = now - ev.time;
       if (Math.abs(err) > GOOD_WIN) continue;
       ev.mesh.getWorldPosition(tmpV);
-      if (tmpV.distanceTo(s.pos) < 0.5) {
+      if (tmpV.distanceTo(s.pos) < 0.35) {
         const power = clamp(s.speed / 1.6, 1, 10);
         addHit(ev, err, power);
         break;
@@ -1161,19 +1080,19 @@ function updateEvents(now, dt) {
       const s = 0.7 + 0.5 * t;
       ev.mesh.scale.setScalar(s);
       // Miss if it flew past the hit zone unjudged.
-      if (now > ev.time + GOOD_WIN && !ev.judged) registerMiss(ev, 'MISS');
+      if (now > ev.time + GOOD_WIN && !ev.judged) registerMiss(ev);
     } else if (ev.kind === 'duck') {
       ev.mesh.position.set(0, 1.35, lerp(SPAWN_Z, 0.6, t));
       if (now > ev.time + 0.15 && !ev.judged) {
-        if (headY < 1.15) { ev.judged = true; state.ducked += 1; state.combo += 1; showToast('NICE DUCK'); if (ev.mesh.parent) targetGroup.remove(ev.mesh); ev.mesh = null; }
-        else registerMiss(ev, 'STAY LOW — DUCK!');
+        if (headY < 1.15) { ev.judged = true; state.ducked += 1; state.combo += 1; showToast('▼'); if (ev.mesh.parent) targetGroup.remove(ev.mesh); ev.mesh = null; }
+        else registerMiss(ev);
       }
     } else if (ev.kind === 'step') {
       ev.mesh.position.set(0, 1.5, lerp(SPAWN_Z, HIT_Z, t));
       if (now > ev.time + GOOD_WIN && !ev.judged) {
-        const moved = state.inVR ? headX * ev.dir > 0.25 : stepKey === ev.dir;
-        if (moved) { ev.judged = true; state.steps += 1; state.combo += 1; showToast('GOOD STEP'); if (ev.mesh.parent) targetGroup.remove(ev.mesh); ev.mesh = null; }
-        else registerMiss(ev, 'STEP ' + (ev.dir > 0 ? 'RIGHT' : 'LEFT'));
+        const moved = headX * ev.dir > 0.25;
+        if (moved) { ev.judged = true; state.steps += 1; state.combo += 1; showToast(ev.dir > 0 ? '→' : '←'); if (ev.mesh.parent) targetGroup.remove(ev.mesh); ev.mesh = null; }
+        else registerMiss(ev);
       }
     }
   }
@@ -1206,15 +1125,6 @@ function animate() {
       updateHud();
     }
     if (state.mode === 'cooldown') updateHud();
-    // Desktop gloves: lunge forward on punch, then ease back.
-    for (const hand of ['L', 'R']) {
-      const g = desktopGloves[hand];
-      if (!g.visible) continue;
-      g.userData.lunge = Math.max(0, g.userData.lunge - dt * 3);
-      const lunge = Math.sin(g.userData.lunge * Math.PI) * 0.45;
-      g.position.z = -0.7 - lunge;
-      g.position.x = (hand === 'L' ? -0.45 : 0.45) + (duckKey ? 0 : 0);
-    }
     // Beat-reactive world: floor rings pulse, particles drift, birds circle,
     // lightning flashes in the concert hall.
     const spb = state.song ? 60 / state.song.bpm : 0.5;
@@ -1250,11 +1160,11 @@ function animate() {
 }
 animate();
 
-// WebXR support check (runs once; the buttons stay usable on desktop either way).
+// WebXR support check (runs once). The failure message is the only
+// text the landing page ever shows; a headset is required to play.
 if ('xr' in navigator) {
   navigator.xr.isSessionSupported('immersive-vr').then((ok) => {
     state.vrSupported = ok;
-    $('vr-status').textContent = ok ? '' : 'No VR headset detected — desktop mode works fine.';
-    if (!ok) $('menu-error').textContent = 'No VR headset detected in this browser. You can still play on desktop — open this page in the Meta Quest Browser on your Quest to play in VR.';
+    if (!ok) $('vr-status').textContent = 'No VR headset found — open this page in the Meta Quest Browser.';
   }).catch(() => {});
 }
